@@ -29,7 +29,7 @@ export type RuleItem = {
   key: string; name: string; kind: RuleKind; on: boolean;
   builtin?: Builtin; own?: OwnRule; fixedList?: "people" | "terms";
 };
-export type RuleSection = { heading: string; add?: "list" | "pattern"; items: RuleItem[] };
+export type RuleSection = { heading: string; items: RuleItem[] };
 
 export const FIXED_LISTS = [["people", "Names of people", "Person_n"], ["terms", "Other terms", "Term_n"]] as const;
 
@@ -44,14 +44,28 @@ export function ruleSections(data: DataRules): RuleSection[] {
   return [
     ...defaults,
     {
-      heading: "Your word lists", add: "list",
+      heading: "Your word lists",
       items: [
         ...FIXED_LISTS.map(([id, name]): RuleItem => ({ key: id, name, kind: "list", on: data.lists[id].enabled, fixedList: id })),
         ...own("list"),
       ],
     },
-    { heading: "Your patterns", add: "pattern", items: own("pattern") },
+    { heading: "Your patterns", items: own("pattern") },
   ];
+}
+
+/** The word a match becomes: the placeholder of a default rule, `<label>_n` of an own rule, `Person_n` / `Term_n` of the two lists. */
+export const rulePlaceholder = (item: RuleItem): string =>
+  item.builtin?.placeholder ?? (item.own ? `${item.own.label}_n` : FIXED_LISTS.find(([id]) => id === item.fixedList)?.[2] ?? "");
+
+/** Entries of an own word list: empty lines left out. */
+export const ownEntries = (body: string): string[] => body.split("\n").filter((l) => l.trim() !== "");
+
+/** The muted second line of a row: the placeholder, and for word lists the entry count when known. */
+export function ruleSubline(item: RuleItem, entryCount?: number): string {
+  const ph = rulePlaceholder(item);
+  if (item.kind !== "list" || entryCount === undefined) return ph;
+  return `${ph} - ${entryCount} ${entryCount === 1 ? "entry" : "entries"}`;
 }
 
 /** Keys of all rows in screen order. */

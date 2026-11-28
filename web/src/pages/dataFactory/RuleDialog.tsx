@@ -5,7 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field, Modal } from "../../components/ui.tsx";
-import { NoFillInput } from "../../components/inputs.tsx";
+import { Choice, NoFillInput } from "../../components/inputs.tsx";
 import { decodeText } from "../../lib/decodeText.ts";
 import { parseListLines, ruleBody, type OwnRule } from "./rules.ts";
 
@@ -24,7 +24,8 @@ export function RuleDialog({ projectId, target, onClose, onSaved }: {
   projectId: number; target: RuleTarget; onClose: () => void; onSaved: (savedId?: number) => void;
 }) {
   const own = target.type === "own" ? target.rule : null;
-  const kind: "list" | "pattern" = target.type === "new" ? target.kind : own ? own.kind : "list";
+  const [pickedKind, setPickedKind] = useState<"list" | "pattern">(target.type === "new" ? target.kind : "list");
+  const kind: "list" | "pattern" = target.type === "new" ? pickedKind : own ? own.kind : "list";
   const fixed = target.type === "terms";
   const [name, setName] = useState(own?.name ?? "");
   const [label, setLabel] = useState(own?.label ?? "");
@@ -64,7 +65,7 @@ export function RuleDialog({ projectId, target, onClose, onSaved }: {
   };
 
   const title = target.type === "terms" ? `Edit ${TITLES[target.which].toLowerCase()}`
-    : `${own ? "Edit" : "Add"} ${kind === "list" ? "word list" : "pattern"}`;
+    : own ? `Edit ${kind === "list" ? "word list" : "pattern"}` : "Add rule";
 
   return (
     <Modal
@@ -75,6 +76,11 @@ export function RuleDialog({ projectId, target, onClose, onSaved }: {
         <Button disabled={busy} onClick={() => void save()}>Save</Button>
       </>}
     >
+      {target.type === "new" && (
+        <Field label="Kind">
+          <Choice value={pickedKind} onValueChange={(v) => setPickedKind(v === "pattern" ? "pattern" : "list")} options={[{ value: "list", label: "Word list" }, { value: "pattern", label: "Pattern" }]} />
+        </Field>
+      )}
       {!fixed && <Field label="Name"><NoFillInput value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></Field>}
       {!fixed && (
         <Field label="Placeholder word" hint="Letters only, 2 to 20. A match becomes this word and a number, for example Customer_1.">

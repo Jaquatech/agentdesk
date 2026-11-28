@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { RuleDetail } from "./RuleDetail.tsx";
 import { RuleDialog, type RuleTarget, type Terms } from "./RuleDialog.tsx";
 import { TryRules } from "./TryRules.tsx";
-import { keepSelection, needsOffConfirm, offBody, ruleKeys, ruleSections, selectionAfterDelete, type Builtin, type DataRules, type OwnRule, type RuleItem } from "./rules.ts";
+import { keepSelection, needsOffConfirm, offBody, ownEntries, ruleKeys, ruleSections, ruleSubline, selectionAfterDelete, type Builtin, type DataRules, type OwnRule, type RuleItem } from "./rules.ts";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -52,7 +52,7 @@ export function RulesPanel({ projectId }: { projectId: number }) {
     else if (i.builtin) toggleBuiltin(i.builtin, on);
     else void setOff(i.key, on);
   };
-  const entries = !item || item.kind !== "list" ? undefined : item.own ? item.own.body.split("\n") : terms.data?.[item.fixedList ?? "people"];
+  const entries = !item || item.kind !== "list" ? undefined : item.own ? ownEntries(item.own.body) : terms.data?.[item.fixedList ?? "people"];
   const edit = (i: RuleItem) => {
     if (i.own) setDialog({ type: "own", rule: i.own });
     else if (i.fixedList && terms.data) setDialog({ type: "terms", which: i.fixedList, terms: terms.data });
@@ -60,39 +60,39 @@ export function RulesPanel({ projectId }: { projectId: number }) {
 
   return (
     <>
-    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[minmax(16rem,25%)_minmax(0,1fr)] lg:grid-rows-1">
-      <nav aria-label="Rules" className="max-h-64 min-h-0 overflow-auto border-b lg:max-h-none lg:border-r lg:border-b-0">
+    <div className="grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[minmax(16rem,25%)_minmax(0,1fr)] lg:grid-rows-1">
+      <nav aria-label="Rules" className="max-h-60 min-h-0 overflow-auto border-b lg:max-h-none lg:border-b-0 lg:border-r">
+        <div className="border-b p-2">
+          <Button size="sm" variant="outline" className="w-full" onClick={() => setDialog({ type: "new", kind: "list" })}><Plus /> Add rule</Button>
+        </div>
         {sections.map((sec) => (
           <section key={sec.heading} aria-label={sec.heading}>
-            <h3 className="border-b bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground">{sec.heading}</h3>
-            <ul>
-              {sec.items.map((i) => (
-                <li key={i.key} className={cn("flex items-center gap-2 border-b pr-4 hover:bg-muted", i.key === selected && "bg-accent")}>
-                  <button
-                    type="button"
-                    aria-current={i.key === selected ? "true" : undefined}
-                    onClick={() => setPick(i.key)}
-                    className="flex min-w-0 flex-1 flex-col gap-0.5 px-4 py-2 text-left"
-                  >
-                    <span className="truncate text-sm font-medium">{i.name}</span>
-                    {!i.on && <span className="text-xs text-muted-foreground">Off</span>}
-                  </button>
-                  <Switch checked={i.on} aria-label={`${i.name}: on for this project`} onCheckedChange={(on) => toggle(i, on)} />
-                </li>
-              ))}
+            <h3 className="border-b bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground">{sec.heading}</h3>
+            <ul className="flex flex-col">
+              {sec.items.map((i) => {
+                const count = i.kind !== "list" ? undefined : i.own ? ownEntries(i.own.body).length : terms.data?.[i.fixedList ?? "people"].length;
+                return (
+                  <li key={i.key} className={cn("flex items-center gap-2 border-b pr-3 hover:bg-accent/50", i.key === selected && "bg-accent")}>
+                    <button
+                      type="button"
+                      aria-current={i.key === selected ? "true" : undefined}
+                      onClick={() => setPick(i.key)}
+                      className="flex min-w-0 flex-1 flex-col gap-0.5 px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+                    >
+                      <span className="truncate text-sm font-medium" title={i.name}>{i.name}</span>
+                      <span className="truncate text-xs text-muted-foreground">{ruleSubline(i, count)}</span>
+                      {!i.on && <span className="text-xs text-muted-foreground">Off</span>}
+                    </button>
+                    <Switch checked={i.on} aria-label={`${i.name}: on for this project`} onCheckedChange={(on) => toggle(i, on)} />
+                  </li>
+                );
+              })}
             </ul>
-            {sec.add && (
-              <div className="border-b px-4 py-2">
-                <Button size="sm" variant="outline" onClick={() => setDialog({ type: "new", kind: sec.add === "list" ? "list" : "pattern" })}>
-                  <Plus /> {sec.add === "list" ? "Add word list" : "Add pattern"}
-                </Button>
-              </div>
-            )}
           </section>
         ))}
       </nav>
 
-      <div className="flex min-h-0 min-w-0 flex-col gap-6 overflow-auto p-6">
+      <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-auto p-6">
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {item && (
           <RuleDetail item={item} entries={entries} onToggle={(on) => toggle(item, on)} onEdit={() => edit(item)} onDelete={() => item.own && setDeleting(item.own)} />

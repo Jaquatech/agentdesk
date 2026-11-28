@@ -1,8 +1,9 @@
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { FIXED_LISTS, type RuleItem } from "./rules.ts";
+import { rulePlaceholder, type RuleItem } from "./rules.ts";
 
 const KIND = { default: "Default rule", list: "Word list", pattern: "Pattern" } as const;
 
@@ -15,22 +16,17 @@ export function RuleDetail({ item, entries, onToggle, onEdit, onDelete }: {
   onEdit: () => void;
   onDelete: () => void;
 }) {
-  const placeholder = item.builtin?.placeholder
-    ?? (item.own ? `${item.own.label}_n` : FIXED_LISTS.find(([id]) => id === item.fixedList)?.[2] ?? "");
+  const placeholder = rulePlaceholder(item);
   const count = entries?.length ?? 0;
   const switchId = useId();
+  const canEdit = item.kind !== "default";
   return (
-    <section aria-label="Selected rule" className="flex flex-col gap-3 text-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="break-words text-base font-medium">{item.name}</h2>
-          <p className="text-xs text-muted-foreground">{KIND[item.kind]}</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {item.kind !== "default" && <Button size="sm" variant="outline" aria-label={`Edit ${item.name}`} disabled={!entries && !item.own} onClick={onEdit}>Edit</Button>}
-          {item.own && <Button size="sm" variant="outline" aria-label={`Delete ${item.name}`} onClick={onDelete}>Delete</Button>}
-        </div>
-      </div>
+    <Card className="max-w-2xl" role="region" aria-label="Selected rule">
+      <CardHeader>
+        <CardTitle className="break-words">{item.name}</CardTitle>
+        <CardDescription>{KIND[item.kind]}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4 text-sm">
       <div className="flex items-center gap-2">
         <Switch id={switchId} checked={item.on} onCheckedChange={onToggle} />
         <Label htmlFor={switchId}>On for this project</Label>
@@ -62,6 +58,13 @@ export function RuleDetail({ item, entries, onToggle, onEdit, onDelete }: {
           <p>Ignore case: {item.own.ignore_case ? "yes" : "no"}</p>
         </>
       )}
-    </section>
+      {canEdit && (
+        <div className="flex gap-2">
+          <Button aria-label={`Edit ${item.name}`} disabled={!entries && !item.own} onClick={onEdit}>Edit</Button>
+          {item.own && <Button variant="destructive" aria-label={`Delete ${item.name}`} onClick={onDelete}>Delete</Button>}
+        </div>
+      )}
+      </CardContent>
+    </Card>
   );
 }
