@@ -1,5 +1,5 @@
-import { readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, existsSync } from "node:fs";
-import { join, relative, resolve, sep, dirname } from "node:path";
+import { readFileSync, writeFileSync, readdirSync, lstatSync, realpathSync, mkdirSync, existsSync } from "node:fs";
+import { join, relative, resolve, sep, dirname, basename } from "node:path";
 import type { ToolDef } from "../providers/types.ts";
 import type { AgentState } from "../bus.ts";
 import { runCommandLine, tail } from "../orchestrator/shell.ts";
@@ -129,6 +129,19 @@ function safePath(cwd: string, p: string | undefined): string {
   const root = resolve(cwd);
   const full = resolve(root, p || ".");
   if (full !== root && !full.startsWith(root + sep)) throw new Error(`Path outside the working folder: ${p}`);
+  // Also check the real location: a symlink or junction inside the folder must not lead out of it.
+  const realRoot = realpathSync(root);
+  let real: string;
+  const present = (f: string) => { try { lstatSync(f); return true; } catch { return false; } }; // true for a dangling link too
+  try {
+    let parent = full;
+    const rest: string[] = [];
+    while (!present(parent) && dirname(parent) !== parent) { rest.unshift(basename(parent)); parent = dirname(parent); }
+    real = join(realpathSync(parent), ...rest); // a dangling link throws here
+  } catch {
+    throw new Error(`Path outside the working folder: ${p}`);
+  }
+  if (real !== realRoot && !real.startsWith(realRoot + sep)) throw new Error(`Path outside the working folder: ${p}`);
   return full;
 }
 
@@ -151,17 +164,44 @@ function walk(root: string, base: string, out: string[], limit = 5000) {
     if (out.length >= limit) return;
     const full = join(root, name);
     let st;
-    try { st = statSync(full); } catch { continue; }
+    try { st = lstatSync(full); } catch { continue; }
+    if (st.isSymbolicLink()) continue;
     if (st.isDirectory()) { if (!SKIP_DIRS.has(name)) walk(full, base, out, limit); }
     else out.push(relative(base, full).split(sep).join("/"));
   }
 }
 
+// One line, no background (&), no pipes, redirects or substitutions.
 export function commandAllowed(command: string, prefixes: string[]): boolean {
   const c = command.trim();
+  if (/[\r\n]/.test(c)) return false; // a line break starts a new command
+  if (c.replace(/&&/g, "").includes("&")) return false; // a single & starts a background command
+  if (/%[A-Za-z_]/.test(c)) return false; // cmd.exe expands %VAR% even inside quotes
   if (/[|><`]|\$\(/.test(c)) return false; // no pipes, redirects or substitutions
   const parts = c.split(/&&|;/).map((s) => s.trim()).filter(Boolean);
-  return parts.length > 0 && parts.every((part) => prefixes.some((p) => part === p || part.startsWith(p + " ")));
+  return parts.length > 0 && parts.every((part) => {
+    if (!prefixes.some((p) => part === p || part.startsWith(p + " "))) return false;
+    if (part.startsWith("git ") && riskyGitArgs(part)) return false;
+    if (part.startsWith("ls ") && leavesFolder(part)) return false;
+    return true;
+  });
+}
+
+// Git options that write a file, read outside the repo, or run a program from git config.
+export function riskyGitArgs(part: string): boolean {
+  return part.split(/\s+/).some((t) =>
+    t.startsWith("--output") ||
+    ["--no-index", "--ext-diff", "--textconv", "--exec", "-c"].includes(t) ||
+    t.startsWith("--exec-path") || t.startsWith("--git-dir") || t.startsWith("--work-tree") ||
+    t.startsWith("-C"));
+}
+
+// An ls argument that is an absolute path, a home path, or has a `..` segment.
+function leavesFolder(part: string): boolean {
+  return part.split(/\s+/).slice(1).some((raw) => {
+    const t = raw.replace(/^["']|["']$/g, "");
+    return /^([/\\~]|[A-Za-z]:)/.test(t) || t.split(/[/\\]/).includes("..");
+  });
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- model-supplied JSON, each tool validates the fields it reads

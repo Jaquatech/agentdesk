@@ -2,11 +2,43 @@
 
 ## Unreleased
 
+### Changed
+- Data factory: a dataset version must be approved before a run can use it, so existing datasets must be approved before their next run. Approval first checks the version locally for sensitive data (no model is called), replaces what it finds with placeholders in a new version and removes the original text. Own names and terms are kept per project.
+- Project wiki page: a project's documents are now under the project in the sidebar (Project wiki), with a switch next to Data factory in the project form. Documents under Platform settings shows only the General pages; old links to project pages still open.
+
+- Data factory: the sidebar lists a project's 5 newest runs under its Data factory entry, with a View all row. The open run is part of the address (`?tab=runs&run=ID`).
+
+### Added
+- Data factory: the Review tab has a **See report** button that opens the open run's report, and Datasets shows "Showing X of N cases" with a **Show more cases** button (100 more each time) so every case of a version can be read.
+- Data factory: a new **Data rules** tab shows what the sensitive-data check looks for, turns default rules on and off, adds own word lists and patterns, and tries the rules on a sample text. The check screen links to it.
+- Data factory: a project owns its data rules on the server: built-in rules can be turned off, and any number of named word lists and own patterns (each with a label such as `CLIENT_1`) are used by the check and the approval. A pattern that takes too long stops the check or approval with a message instead of being skipped. A try-out route shows what the rules do to one text. The pages for it come later.
+- Data factory: the sensitive-data check also finds card numbers (Luhn check), Finnish business IDs, GitHub `ghu_`/`ghs_`/`ghr_` tokens, AWS `ASIA` keys, Google API keys and passwords in escaped JSON. After `token`, `secret` or `api_key`, plain words such as `required` are no longer replaced. Each built-in rule has an id so it can be turned off.
+- Usage: a "Kind of work" filter (all work, coding tasks, planning and chat, Data factory runs, judging, or both) applies to the totals, charts, daily log and CSV, so you can see what Data factory runs or coding tasks cost. The "Agent calls" tile is now "Calls".
+- Data factory: an import now warns when cases contain characters that suggest a damaged file or a wrong encoding (replacement character, control characters, byte order mark bytes, double encoding). The import still succeeds and the text is unchanged.
+- Data factory: on the Datasets tab, "Check for sensitive data" opens a review with the findings, a before and after preview, your own names and terms, and Approve (with an optional deletion of the original). Unapproved versions are marked "Not approved" and cannot be picked for a run.
+
 ### Fixed
+- Claude Code agents no longer use a repository's own settings, hooks, skills or `.mcp.json`; its `CLAUDE.md` is passed as text (at most 20 000 characters).
+- Tabs no longer point screen readers at panels that do not exist.
+- Lint: the tab-order rule keeps its expression-value allowance, so `npm run lint` passes again on the Task panel.
+- Data factory: the scrollable text boxes in reports and comparisons can be reached with the keyboard.
+- Data factory: "Report made" shows a readable local time, and cases with a generated id read "Case 3" instead of "Case case-3".
+- Changing your password signs out your other browsers.
+- Read-only agents can no longer write files through `git diff --output` or read outside the project with `--no-index`.
+- Only AgentDesk's own page can change data; other apps on localhost are refused.
+- Agent file tools no longer follow symlinks out of the working folder.
+- Agent commands: a single `&` or a line break can no longer run a second command without asking.
 - Data factory, Review tab: the cards in the right-hand column no longer shrink and get cut off; the column scrolls to show the whole page.
 
 ### Added
 - Chat: the "ready to merge" message has a Merge button, so an approved task can be merged from the chat it was asked for.
+- Data factory (server): a local scanner finds sensitive data in dataset cases (secrets, emails, IBANs, Finnish personal ids, IPs, hosts, phone numbers, and your own names and terms) and replaces it with consistent placeholders such as `Email_1`. No model, no network; values are never logged.
+- Project wiki switch (server): a project has `project_wiki`, on by default. Off, agents get only General pages (no project index, no page writes, no prompt text about updating pages), which saves tokens; no page is deleted and task and release pages still sync.
+- Data factory, Reports tab: "Compare with" puts the open run next to another finished run: figures side by side, the cases that broke or got fixed (click a row to read both answers and judge reasons), a choice of judging for each side, "Swap A and B", the same downloads and print.
+- Data factory, Reports tab: shows the report of a finished run (models, problems, optionally every answer) with a choice of judging. Copy it as Markdown or a code block, download Markdown, CSV, Excel or JSON, or save it as PDF through the print dialog.
+- Data factory (server): two finished runs of a project can be compared (`/api/eval-compare?a=&b=`, and `.md`, `.csv`, `.json`, `.xlsx`): cases that went from pass to fail or back, figures side by side, and warnings when the runs are not directly comparable. The demo has a second run, "Demo run, shorter prompt", to compare with.
+- Data factory (server): the run report can also be downloaded as Excel (`/api/eval-runs/:id/report.xlsx`: Summary, Models and Cases sheets; text is always stored as text).
+- Data factory (server): the report of a finished run, with one chosen judging and your votes, as data, Markdown, CSV and JSON (`/api/eval-runs/:id/report`, `.md`, `.csv`, `.json`).
 - Office: a draft beer tap and a kombucha machine in the lounge that idle agents pour from. Turn them off with "Beer and kombucha" in Settings > Office.
 - Data factory, Review tab: a "Your votes" table with the judge's verdict and an Agree / Disagree / No judge filter (click a row to read the answers), and a "Hide model names while voting" option, on by default.
 

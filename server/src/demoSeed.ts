@@ -68,7 +68,7 @@ export function seedDemo(db: DB, dataDir: string): boolean {
 /** One finished run of the sample dataset with the demo model. It adds no rows to `runs`, so usage counts stay as they were. */
 function seedDemoRun(db: DB, projectId: number, providerId: number) {
   const v = db.prepare(`SELECT v.id FROM eval_dataset_versions v JOIN eval_datasets d ON d.id = v.dataset_id
-    WHERE d.project_id = ? ORDER BY d.id, v.version DESC LIMIT 1`).get(projectId) as { id: number } | undefined;
+    WHERE d.project_id = ? AND d.name = 'support-questions' ORDER BY v.version DESC LIMIT 1`).get(projectId) as { id: number } | undefined;
   if (!v) return;
   const runId = Number(db.prepare(`INSERT INTO eval_runs (project_id, version_id, name, system_prompt, max_tokens, status, est_low, est_high, cost_usd, created_at, started_at, ended_at)
     VALUES (?, ?, 'Demo run', 'Answer the customer in one or two sentences.', 512, 'done', 0, 0, 0, datetime('now', '-12 minutes'), datetime('now', '-10 minutes'), datetime('now', '-7 minutes'))`)
@@ -105,6 +105,38 @@ function seedDemoRun(db: DB, projectId: number, providerId: number) {
     if (r === disputed) { insVote.run(r.id, "good"); return; }
     if (n % 2 === 0) insVote.run(r.id, r.answer === byCase.get(r.case_id)?.expected ? "good" : "bad");
   });
+  seedShorterRun(db, projectId, providerId, v.id, runId, judgeId);
+}
+
+/** A second finished, judged run of the same dataset version and model, so there is something to compare. No votes, no `runs` rows, cost 0.
+ *  Its answers equal the first run's, except the first case the first judging failed (now the expected answer) and the first it passed (now a refusal). */
+function seedShorterRun(db: DB, projectId: number, providerId: number, versionId: number, firstRun: number, firstJudge: number) {
+  const runId = Number(db.prepare(`INSERT INTO eval_runs (project_id, version_id, name, system_prompt, max_tokens, status, est_low, est_high, cost_usd, created_at, started_at, ended_at)
+    VALUES (?, ?, 'Demo run, shorter prompt', 'Answer in one sentence.', 512, 'done', 0, 0, 0, datetime('now', '-4 minutes'), datetime('now', '-3 minutes'), datetime('now', '-2 minutes'))`)
+    .run(projectId, versionId).lastInsertRowid);
+  const runModelId = Number(db.prepare("INSERT INTO eval_run_models (run_id, provider_id, provider_name, model) VALUES (?, ?, ?, ?)")
+    .run(runId, providerId, DEMO_PROVIDER, DEMO_MODEL).lastInsertRowid);
+  const first = db.prepare(`SELECT r.case_id, r.case_key, r.answer, r.tokens_in, r.tokens_out, r.ms, c.expected, g.pass
+    FROM eval_results r JOIN eval_cases c ON c.id = r.case_id LEFT JOIN eval_judgements g ON g.result_id = r.id AND g.judge_run_id = ?
+    WHERE r.run_id = ? AND r.status = 'ok' ORDER BY r.id`).all(firstJudge, firstRun) as
+    { case_id: number; case_key: string; answer: string; tokens_in: number; tokens_out: number; ms: number; expected: string | null; pass: number | null }[];
+  const failed = first.find((r) => r.pass === 0);
+  const passed = first.find((r) => r.pass === 1);
+  const ins = db.prepare(`INSERT INTO eval_results (run_id, run_model_id, case_id, case_key, answer, status, tokens_in, tokens_out, cost_usd, ms)
+    VALUES (?, ?, ?, ?, ?, 'ok', ?, ?, 0, ?)`);
+  const answers = first.map((r) => {
+    const answer = r === failed && r.expected !== null ? r.expected : r === passed ? "I am not sure." : r.answer;
+    return { id: Number(ins.run(runId, runModelId, r.case_id, r.case_key, answer, r.tokens_in, Math.ceil(answer.length / 4), r.ms).lastInsertRowid), answer, expected: r.expected };
+  });
+  const judgeId = Number(db.prepare(`INSERT INTO eval_judge_runs (run_id, provider_id, provider_name, model, rubric, max_tokens, status, est_low, est_high, cost_usd, created_at, ended_at)
+    VALUES (?, ?, ?, ?, ?, 300, 'done', 0, 0, 0, datetime('now', '-2 minutes'), datetime('now', '-1 minutes'))`)
+    .run(runId, providerId, DEMO_PROVIDER, DEMO_MODEL, DEFAULT_RUBRIC).lastInsertRowid);
+  const insJudgement = db.prepare(`INSERT INTO eval_judgements (judge_run_id, result_id, score, pass, reason, status, tokens_in, tokens_out, cost_usd, ms)
+    VALUES (?, ?, ?, ?, ?, 'ok', 0, 0, 0, ?)`);
+  answers.forEach((r, n) => {
+    const j = JSON.parse(demoJudgeReply(r.expected, r.answer)) as { score: number; pass: boolean; reason: string };
+    insJudgement.run(judgeId, r.id, j.score, j.pass ? 1 : 0, j.reason, 200 + n * 30);
+  });
 }
 
 /** The Data factory is on in the demo, with one small sample dataset (generic support questions, no real names). */
@@ -120,8 +152,20 @@ function seedDataFactory(db: DB, dataDir: string, projectId: number) {
     { input: "Do you offer a refund for a damaged item?", expected: "Yes, photograph the damage and request a refund from Orders within 30 days.", tags: ["returns"] },
     { input: "How do I change the language?", expected: "Open Settings, then Language, and pick one from the list.", tags: ["account"] },
   ];
+  // Made-up personal data (example.com, a 192.0.2.0/24 address, individual number 9xx). Unapproved: the check finds it. The name
+  // "Marta Lindqvist" is found only after it is added to the project's list of people.
+  const tickets = [
+    { input: "Hi, I am Marta Lindqvist. Please reply to marta.lindqvist@example.com about my invoice.", expected: "Ask for the invoice number and confirm the email address on the account.", tags: ["billing"] },
+    { input: "Call me on +358 40 555 0123, the delivery driver cannot find the door.", expected: "Offer to contact the carrier and ask for a clear entrance description.", tags: ["shipping"] },
+    { input: "The app says I was signed in from 192.0.2.17 and that was not me.", expected: "Advise a password reset and review of the active sessions.", tags: ["account", "security"] },
+    { input: "My personal id 010190-900P is shown wrongly on the contract.", expected: "Explain how to request a correction without repeating the id.", tags: ["account"] },
+    { input: "How long does a refund take after a return?", expected: "Refunds arrive within 5 to 7 days after the return is received.", tags: ["returns"] },
+  ];
+  importDataset(db, dataDir, { projectId, name: "support-tickets", format: "jsonl", text: tickets.map((c) => JSON.stringify(c)).join("\n"), note: "Demo sample with made-up personal data" });
+  // Seeded last, so it has the higher id and opens first. Approved, so its demo runs keep working.
   const text = cases.map((c) => JSON.stringify(c)).join("\n");
-  importDataset(db, dataDir, { projectId, name: "support-questions", format: "jsonl", text, note: "Demo sample" });
+  const imported = importDataset(db, dataDir, { projectId, name: "support-questions", format: "jsonl", text, note: "Demo sample" });
+  if (imported.ok) db.prepare("UPDATE eval_dataset_versions SET approved_at = datetime('now') WHERE id = ?").run(imported.version.id);
 }
 
 /** A released first sprint (two merged tasks, runs, release notes) and an active second sprint: one task waiting to run, one needing the user, one merged. */
