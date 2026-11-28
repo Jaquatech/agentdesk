@@ -16,6 +16,7 @@
 - Data factory: on the Datasets tab, "Check for sensitive data" opens a review with the findings, a before and after preview, your own names and terms, and Approve (with an optional deletion of the original). Unapproved versions are marked "Not approved" and cannot be picked for a run.
 
 ### Fixed
+- macOS and Linux: Stop and command timeouts now end everything a setup, verify or agent command started. Each command runs in its own process group; before, only the shell was ended (macOS bash 3.2 keeps the command as its child), so a stopped test run or build kept running and the task waited for it. Groups still running when AgentDesk exits are ended too.
 - Tabs no longer point screen readers at panels that do not exist.
 - Lint: the tab-order rule keeps its expression-value allowance, so `npm run lint` passes again on the Task panel.
 - Data factory: the scrollable text boxes in reports and comparisons can be reached with the keyboard.
