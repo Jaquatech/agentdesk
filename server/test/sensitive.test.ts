@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { findSensitive, type SensitiveKind, type SensitiveTerms } from "../src/dataFactory/sensitive.ts";
+import { BUILTIN_RULES, findSensitive, type SensitiveKind, type SensitiveTerms } from "../src/dataFactory/sensitive.ts";
 
 const none: SensitiveTerms = { people: [], terms: [] };
 const kinds = (text: string, terms: SensitiveTerms = none): [SensitiveKind, string][] =>
@@ -18,8 +18,32 @@ describe("secret", () => {
 
   it("replaces only the value after a password-like word", () => {
     expect(kinds("Password: hunter2, next")).toEqual([["secret", "hunter2"]]);
-    expect(kinds('{"api_key": "abc 123"}')).toEqual([["secret", "abc 123"]]);
-    expect(kinds("TOKEN='xyz'")).toEqual([["secret", "xyz"]]);
+    expect(kinds('{"api_key": "abc 12345"}')).toEqual([["secret", "abc 12345"]]);
+    expect(kinds("TOKEN='xyz-12345'")).toEqual([["secret", "xyz-12345"]]);
+  });
+
+  it("finds the new key types", () => {
+    expect(kinds("a ghu_abcdefghijklmnop1234")).toEqual([["secret", "ghu_abcdefghijklmnop1234"]]);
+    expect(kinds("a ghs_abcdefghijklmnop1234")).toEqual([["secret", "ghs_abcdefghijklmnop1234"]]);
+    expect(kinds("a ghr_abcdefghijklmnop1234")).toEqual([["secret", "ghr_abcdefghijklmnop1234"]]);
+    expect(kinds("ASIAABCDEFGHIJKLMNOP")).toEqual([["secret", "ASIAABCDEFGHIJKLMNOP"]]);
+    const google = "AIza" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R";
+    expect(google.length).toBe(39);
+    expect(kinds(`k=${google}`)).toEqual([["secret", google]]);
+  });
+
+  it("replaces only the value in escaped JSON", () => {
+    expect(kinds('{\\"password\\": \\"Abc123!xyz\\"}')).toEqual([["secret", "Abc123!xyz"]]);
+  });
+
+  it("checks the value after token, secret and api_key unless the option is off", () => {
+    expect(kinds("token: required")).toEqual([]);
+    expect(kinds("secret=abcdefgh")).toEqual([]);
+    expect(kinds("token: abc12")).toEqual([]);
+    expect(
+      findSensitive("token: required", none, { off: new Set(["secret_value_check"]) }).map((m) => m.value),
+    ).toEqual(["required"]);
+    expect(kinds("Password: hunter2")).toEqual([["secret", "hunter2"]]);
   });
 
   it("finds a private key block, also without an END line", () => {
@@ -162,11 +186,70 @@ describe("speed", () => {
       "FI21 ".repeat(4000),
       "-----BEGIN PRIVATE KEY-----".repeat(700),
       "eyJ.".repeat(5000),
+      "1 2 3 4 5 6 7 8 9 0 ".repeat(10000),
+      "4111 ".repeat(40000),
+      "1234567-".repeat(25000),
     ];
     for (const text of parts) {
       const t = Date.now();
       findSensitive(text, { people: ["Anna*", "Matti"], terms: ["aa"] });
       expect(Date.now() - t).toBeLessThan(1000);
     }
+  });
+});
+
+describe("card and business id", () => {
+  it("finds a card that passes the Luhn check", () => {
+    expect(kinds("pay 4111 1111 1111 1111 now")).toEqual([["card", "4111 1111 1111 1111"]]);
+    expect(kinds("4111-1111-1111-1111")).toEqual([["card", "4111-1111-1111-1111"]]);
+    expect(kinds("pay 4111 1111 1111 1112 now")).toEqual([]);
+    expect(kinds("0000 0000 0000 0000")).toEqual([]);
+  });
+
+  it("leaves a phone number alone", () => {
+    expect(kinds("+358 40 555 0123")).toEqual([["phone", "+358 40 555 0123"]]);
+  });
+
+  it("finds a business id with the right check digit", () => {
+    expect(kinds("Y-tunnus 1234567-1.")).toEqual([["business_id", "1234567-1"]]);
+    expect(kinds("1234567-8")).toEqual([]);
+  });
+});
+
+describe("rules that are turned off", () => {
+  const samples: [string, string, string][] = [
+    ["private_key", "-----BEGIN PRIVATE KEY-----\nMIIabc\n-----END PRIVATE KEY-----", "secret"],
+    ["jwt", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl", "secret"],
+    ["api_key", "sk-a1B2c3D4e5F6g7H8i9", "secret"],
+    ["secret_assign", "password: hunter2", "secret"],
+    ["email", "anna@example.zz", "email"],
+    ["iban", "FI21 1234 5600 0007 85", "iban"],
+    ["card", "4111 1111 1111 1111", "card"],
+    ["personal_id", "131052-308T", "personal_id"],
+    ["business_id", "1234567-1", "business_id"],
+    ["ip", "192.168.10.25", "ip"],
+    ["host", "db01.example.internal", "host"],
+    ["phone", "+358 40 555 0123", "phone"],
+  ];
+
+  it.each(samples)("%s finds nothing when off, something when on", (id, text, kind) => {
+    expect(findSensitive(text, none).map((m) => m.kind)).toContain(kind);
+    expect(findSensitive(text, none, { off: new Set([id]) })).toEqual([]);
+  });
+
+  it("every built-in example is found by its rule", () => {
+    for (const rule of BUILTIN_RULES) {
+      if (rule.id === "secret_value_check") continue;
+      expect(findSensitive(rule.example, none).map((m) => m.kind)).toContain(rule.kind);
+      const left = findSensitive(rule.example, none, { off: new Set([rule.id]) });
+      expect(left.map((m) => m.kind)).not.toContain(rule.kind);
+    }
+  });
+
+  it("turns off the own lists with people and terms", () => {
+    const own: SensitiveTerms = { people: ["Matti"], terms: ["Orbit"] };
+    expect(findSensitive("Matti and Orbit", own)).toHaveLength(2);
+    expect(findSensitive("Matti and Orbit", own, { off: new Set(["people"]) }).map((m) => m.kind)).toEqual(["term"]);
+    expect(findSensitive("Matti and Orbit", own, { off: new Set(["terms"]) }).map((m) => m.kind)).toEqual(["person"]);
   });
 });

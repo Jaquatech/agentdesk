@@ -1,6 +1,6 @@
 /** Pure helpers of the sensitive-data review: what to send, what to show. */
 
-export type Kind = "secret" | "email" | "iban" | "personal_id" | "ip" | "host" | "phone" | "person" | "term";
+export type Kind = "secret" | "email" | "iban" | "card" | "personal_id" | "business_id" | "ip" | "host" | "phone" | "person" | "term";
 
 export type Finding = {
   key: string; kind: Kind; value: string; placeholder: string; count: number; caseCount: number; examples: string[];
@@ -13,7 +13,9 @@ const KIND_LABELS: Record<Kind, [string, string]> = {
   secret: ["secret", "secrets"],
   email: ["email address", "email addresses"],
   iban: ["IBAN", "IBANs"],
+  card: ["card number", "card numbers"],
   personal_id: ["personal ID", "personal IDs"],
+  business_id: ["business ID", "business IDs"],
   ip: ["IP address", "IP addresses"],
   host: ["host name", "host names"],
   phone: ["phone number", "phone numbers"],
