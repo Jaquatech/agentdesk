@@ -25,6 +25,7 @@ const KIND_LABELS: Record<Kind, [string, string]> = {
 
 /** The kind in words, singular or plural by `n`. An unknown kind is shown as it came. */
 export function kindLabel(kind: string, n = 2): string {
+  if (kind.startsWith("custom:")) return kind.slice("custom:".length);
   const l = KIND_LABELS[kind as Kind];
   return l ? l[n === 1 ? 0 : 1] : kind;
 }

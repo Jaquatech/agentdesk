@@ -165,6 +165,9 @@ function ReviewView({ runId, summary, projectId, onChanged }: { runId: number; s
     <>
       <div className="flex flex-wrap items-end gap-4">
         <p className="text-sm font-medium">{progressLine(counts.voted, counts.answers)}</p>
+        <Button asChild variant="outline" size="sm" className="ml-auto">
+          <a href={`#/data-factory/${projectId}?tab=reports&run=${runId}`}>See report</a>
+        </Button>
         <div className="w-64">
           <Field label="Model">
             <Choice value={modelPick} onValueChange={setModelPick}
