@@ -3,9 +3,10 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Automated accessibility scan of every page in demo mode (WCAG 2.0/2.1 A and AA rules).
 // It finds a part of the problems (roughly a third); keyboard and screen-reader checks by hand stay part of the gates.
-const pages = ["#/office", "#/teams", "#/agents", "#/providers", "#/documents", "#/usage", "#/projects", "#/settings", "#/attachments", "#/version", "#/tasks", "#/scrum/1"];
+const pages = ["#/office", "#/teams", "#/agents", "#/providers", "#/documents", "#/usage", "#/projects", "#/settings", "#/attachments", "#/version", "#/tasks", "#/scrum/1", "#/wiki/1"];
 
-for (const theme of ["dark", "light"] as const) test(`no accessibility violations on any page (${theme} theme)`, async ({ page }) => {
+// Signs in, opens each route, scans it and returns the violations as text lines.
+async function scanRoutes(page: Page, theme: string, routes: string[]): Promise<string[]> {
   await page.goto("/");
   await page.getByLabel("Username").fill("tester");
   await page.getByLabel("Password").fill("password123");
@@ -13,16 +14,24 @@ for (const theme of ["dark", "light"] as const) test(`no accessibility violation
   await expect(page.getByText("Red Dust Gadgets").first()).toBeVisible();
 
   const found: string[] = [];
-  for (const route of pages) {
+  for (const route of routes) {
     await page.goto(`/${route}`);
     await expect(page.getByRole("main")).toBeVisible();
     await page.waitForTimeout(500);
-    // The tab buttons point (aria-controls) at panels the page does not render: the tabs only switch what the page below shows.
-    // Recorded in docs/decisions.md; every other rule still runs on the rest of the page.
-    const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).exclude('[role="tab"]').analyze();
+    const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     for (const v of result.violations) found.push(`${theme} ${route} ${v.id} (${v.impact}) x${v.nodes.length}: ${v.nodes[0]?.target.join(" ")}`);
   }
-  expect(found).toEqual([]);
+  return found;
+}
+
+// Neither scan switches the theme (the app starts dark); the theme name only labels the message.
+for (const theme of ["dark", "light"] as const) test(`no accessibility violations on any page (${theme} theme)`, async ({ page }) => {
+  expect(await scanRoutes(page, theme, pages)).toEqual([]);
+});
+
+const dataFactoryTabs = ["import", "datasets", "rules", "models", "judge", "runs", "review", "reports"];
+for (const theme of ["dark", "light"] as const) test(`no accessibility violations on any Data factory tab (${theme} theme)`, async ({ page }) => {
+  expect(await scanRoutes(page, theme, dataFactoryTabs.map((tab) => `#/data-factory/1?tab=${tab}`))).toEqual([]);
 });
 
 // Pages in a state a user reaches by clicking: dialogs, a form with an error, the chat. Each step opens the state, scans, and closes it.
@@ -66,7 +75,7 @@ for (const s of states) test(`no accessibility violations: ${s.name}`, async ({ 
   await expect(page.getByRole("main")).toBeVisible();
   await s.open(page);
   await page.waitForTimeout(600);
-  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).exclude('[role="tab"]').analyze();
+  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(result.violations.map((v) => `${v.id} (${v.impact}) x${v.nodes.length}: ${v.nodes[0]?.target.join(" ").slice(0, 140)}`)).toEqual([]);
 });
 
@@ -107,7 +116,7 @@ for (const width of [1024, 768]) {
         return dialog.scrollWidth - dialog.clientWidth;
       });
       expect(overflow).toBeLessThanOrEqual(1);
-      const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).exclude('[role="tab"]').analyze();
+      const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
       expect(result.violations.map((v) => `${v.id} (${v.impact}) x${v.nodes.length}: ${v.nodes[0]?.target.join(" ").slice(0, 140)}`)).toEqual([]);
     });
   });
