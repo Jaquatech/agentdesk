@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import { del, get, parseJson, useLoad } from "../../api.ts";
 import { addCases, casesLine, casesUrl, hasMoreCases } from "./caseList.ts";
@@ -32,22 +32,39 @@ function CasesTable({ versionId, total }: { versionId: number; total: number }) 
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
-  const load = useCallback(async (offset: number) => {
+  const [attempt, setAttempt] = useState(0);
+
+  // First page: state is set only in the request callbacks. The initial state is already busy with no error.
+  useEffect(() => {
+    let on = true;
+    get<CaseRow[]>(casesUrl(versionId, 0))
+      .then((page) => { if (on) { setRows(page); setBusy(false); } })
+      .catch((e: unknown) => { if (on) { setError(e instanceof Error ? e.message : String(e)); setBusy(false); } });
+    return () => { on = false; };
+  }, [versionId, attempt]);
+
+  const retry = () => { setBusy(true); setError(null); setAttempt((n) => n + 1); };
+
+  const more = async (offset: number) => {
     setBusy(true);
     setError(null);
     try {
       const page = await get<CaseRow[]>(casesUrl(versionId, offset));
-      if (live.current) setRows((list) => (offset === 0 ? page : addCases(list ?? [], page)));
+      if (live.current) setRows((list) => addCases(list ?? [], page));
     } catch (e) {
       if (live.current) setError(e instanceof Error ? e.message : String(e));
     }
     if (live.current) setBusy(false);
-  }, [versionId]);
-  useEffect(() => { void load(0); }, [load]);
+  };
 
   return (
     <>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && (
+        <div className="flex items-center gap-2">
+          <p role="alert" className="text-sm text-destructive">{error}</p>
+          {!rows && <Button variant="outline" size="sm" disabled={busy} onClick={retry}>Try again</Button>}
+        </div>
+      )}
       {rows && (
         <Table>
           <TableHeader>
@@ -67,7 +84,7 @@ function CasesTable({ versionId, total }: { versionId: number; total: number }) 
       )}
       {rows && <p className="text-xs text-muted-foreground">{casesLine(rows.length, total)}</p>}
       {rows && hasMoreCases(rows.length, total) && (
-        <div><Button variant="outline" size="sm" disabled={busy} onClick={() => void load(rows.length)}>Show more cases</Button></div>
+        <div><Button variant="outline" size="sm" disabled={busy} onClick={() => void more(rows.length)}>Show more cases</Button></div>
       )}
     </>
   );
