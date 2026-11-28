@@ -95,6 +95,20 @@ export async function syncBranch(wt: string, from: string) {
   }
 }
 
+/**
+ * A task branch with no commits of its own and no uncommitted changes, made before newer work reached the base
+ * (a retry, or a task started while another was merging): moves it to the base so the round starts from the
+ * current code. A branch with its own commits is left alone. Returns how many commits it moved forward (0 = nothing).
+ */
+export async function catchUpWithBase(wt: string, base: string): Promise<number> {
+  if (!(await gitOk(wt, "rev-parse", "--verify", "--quiet", `${base}^{commit}`))) return 0;
+  if (!(await gitOk(wt, "merge-base", "--is-ancestor", "HEAD", base))) return 0; // own commits, or diverged
+  const behind = Number(await git(wt, "rev-list", "--count", `HEAD..${base}`)) || 0;
+  if (!behind || (await git(wt, "status", "--porcelain")).trim()) return 0;
+  await git(wt, "merge", "--ff-only", "--quiet", base);
+  return behind;
+}
+
 /** Squash-merges an approved task branch into the sprint worktree. Returns false when it conflicts (nothing is changed). */
 export async function squashInto(sprintWt: string, taskBranch: string, message: string): Promise<{ ok: boolean; conflicts: string[] }> {
   const r = await runProgram("git", ["merge", "--squash", taskBranch], { cwd: sprintWt, timeoutMs: 120_000 });

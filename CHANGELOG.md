@@ -16,6 +16,7 @@
 - Data factory: on the Datasets tab, "Check for sensitive data" opens a review with the findings, a before and after preview, your own names and terms, and Approve (with an optional deletion of the original). Unapproved versions are marked "Not approved" and cannot be picked for a run.
 
 ### Fixed
+- A task branch with no commits of its own (a retry after an early failure, or a task started while another was merging) is moved to the newest base branch before the round starts, so the developer no longer works on code that misses merged tasks. A branch with its own commits or uncommitted changes is left as it is. The task log says when it happened.
 - Tabs no longer point screen readers at panels that do not exist.
 - Lint: the tab-order rule keeps its expression-value allowance, so `npm run lint` passes again on the Task panel.
 - Data factory: the scrollable text boxes in reports and comparisons can be reached with the keyboard.
