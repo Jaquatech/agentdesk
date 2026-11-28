@@ -95,6 +95,22 @@ export async function syncBranch(wt: string, from: string) {
   }
 }
 
+/**
+ * Merges the base into an approved task branch after other work was merged, so its pull request stays mergeable.
+ * Clean: commits the merge and returns how many base commits came in. Conflict: aborts (the branch is as before)
+ * and returns the conflicting files. Already up to date: { merged: 0, conflicts: [] }.
+ */
+export async function mergeBaseInto(wt: string, base: string): Promise<{ merged: number; conflicts: string[] }> {
+  if (!(await gitOk(wt, "rev-parse", "--verify", "--quiet", `${base}^{commit}`))) return { merged: 0, conflicts: [] };
+  if (await gitOk(wt, "merge-base", "--is-ancestor", base, "HEAD")) return { merged: 0, conflicts: [] };
+  const merged = Number(await git(wt, "rev-list", "--count", `HEAD..${base}`)) || 0;
+  const r = await runProgram("git", ["-c", "user.name=AgentDesk", "-c", "user.email=agentdesk@localhost", "merge", "--no-edit", base], { cwd: wt, timeoutMs: 120_000 });
+  if (r.code === 0) return { merged, conflicts: [] };
+  const conflicts = (await runProgram("git", ["diff", "--name-only", "--diff-filter=U"], { cwd: wt })).stdout.trim().split("\n").filter(Boolean);
+  await runProgram("git", ["merge", "--abort"], { cwd: wt });
+  return { merged: 0, conflicts: conflicts.length ? conflicts : ["(unknown)"] };
+}
+
 /** Squash-merges an approved task branch into the sprint worktree. Returns false when it conflicts (nothing is changed). */
 export async function squashInto(sprintWt: string, taskBranch: string, message: string): Promise<{ ok: boolean; conflicts: string[] }> {
   const r = await runProgram("git", ["merge", "--squash", taskBranch], { cwd: sprintWt, timeoutMs: 120_000 });
@@ -206,6 +222,11 @@ function bodyFile(text: string) {
 }
 
 /** Pushes the branch and opens (or comments on) a pull request. Returns the PR URL when known. */
+/** Pushes a task branch that already has a pull request (no-op without a remote). */
+export async function pushBranch(p: ProjectRow, wt: string, branch: string) {
+  if (await hasRemote(p.path)) await git(wt, "push", "origin", branch);
+}
+
 export async function pushAndOpenPr(p: ProjectRow, wt: string, branch: string, title: string, body: string): Promise<string> {
   if (!(await hasRemote(p.path))) return "";
   await git(wt, "push", "-u", "origin", branch);

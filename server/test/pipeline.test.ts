@@ -409,6 +409,64 @@ describe("pipeline", () => {
     expect((await call("GET", "/api/tasks?group=nope")).error).toMatch(/Unknown task group/);
   });
 
+  it("after a merge, other approved tasks get the new base and are checked again", async () => {
+    const call = (ctx as any).call;
+    const verify = "test ! -f src/a.txt -o ! -f src/c.txt"; // passes alone, fails when A and C meet
+    const project = await call("POST", "/api/projects", { name: "refresh", source: "local", path: repo, verify });
+    const chat = await call("POST", "/api/chats", { project_id: project.id });
+    script = (req) => {
+      if (req.agent.role === "planner") return ok("p", { reply: "three", tasks: ["a", "b", "c"].map((x) => ({ slug: `part-${x}`, title: `Part ${x.toUpperCase()}`, spec: x, paths: ["src/"] })) });
+      if (req.agent.role === "reviewer") return ok("r", { verdict: "approve", review: "ok" });
+      const x = /# Task: Part (\w)/.exec(req.prompt)![1].toLowerCase();
+      mkdirSync(join(req.cwd, "src"), { recursive: true });
+      writeFileSync(join(req.cwd, "src", `${x}.txt`), x);
+      return ok("built");
+    };
+    ctx.orch.start();
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "three parts" });
+    const rows = await waitFor(() => { const r = ctx.db.prepare("SELECT * FROM tasks WHERE chat_id = ? ORDER BY id").all(chat.id) as any[]; return r.length === 3 ? r : undefined; });
+    await call("POST", `/api/messages/${rows[0].message_id}/run`);
+    await waitFor(() => rows.every((r) => ctx.orch.task(r.id).status === "approved") || undefined);
+    const [a, b, c] = rows.map((r) => ctx.orch.task(r.id));
+
+    await call("POST", `/api/tasks/${a.id}/merge`);
+    await waitFor(() => ctx.db.prepare("SELECT 1 AS x FROM messages WHERE chat_id = ? AND content LIKE '%**Part B** is up to date with **Part A** and its checks still pass%'").get(chat.id) as any);
+    expect(existsSync(join(b.worktree, "src", "a.txt"))).toBe(true);
+    expect(ctx.orch.task(b.id).status).toBe("approved");
+    const stale = await waitFor(() => { const t = ctx.orch.task(c.id); return t.status === "needs_attention" ? t : undefined; });
+    expect(stale.feedback).toContain("After Part A was merged");
+    expect(ctx.db.prepare("SELECT 1 AS x FROM messages WHERE chat_id = ? AND content LIKE '%**Part C** no longer passes its checks with **Part A** merged%'").get(chat.id)).toBeTruthy();
+
+    expect((await call("POST", `/api/tasks/${b.id}/merge`)).ok).toBe(true);
+    expect(readFileSync(join(repo, "src", "b.txt"), "utf8")).toBe("b");
+   }, 20_000);
+
+  it("after a merge, an approved task that conflicts is left as it was and the chat says which files", async () => {
+    const call = (ctx as any).call;
+    const project = await call("POST", "/api/projects", { name: "clash", source: "local", path: repo });
+    const chat = await call("POST", "/api/chats", { project_id: project.id });
+    script = (req) => {
+      if (req.agent.role === "planner") return ok("p", { reply: "two", tasks: ["one", "two"].map((x) => ({ slug: `ver-${x}`, title: `Version ${x}`, spec: x, paths: ["src/"] })) });
+      if (req.agent.role === "reviewer") return ok("r", { verdict: "approve", review: "ok" });
+      mkdirSync(join(req.cwd, "src"), { recursive: true });
+      writeFileSync(join(req.cwd, "src", "shared.txt"), req.prompt.includes("Version one") ? "one" : "two");
+      return ok("built");
+    };
+    ctx.orch.start();
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "two versions" });
+    const rows = await waitFor(() => { const r = ctx.db.prepare("SELECT * FROM tasks WHERE chat_id = ? ORDER BY id").all(chat.id) as any[]; return r.length === 2 ? r : undefined; });
+    await call("POST", `/api/messages/${rows[0].message_id}/run`);
+    await waitFor(() => rows.every((r) => ctx.orch.task(r.id).status === "approved") || undefined);
+    const two = ctx.orch.task(rows[1].id);
+    const before = execFileSync("git", ["rev-parse", "HEAD"], { cwd: two.worktree, encoding: "utf8" });
+
+    await call("POST", `/api/tasks/${rows[0].id}/merge`);
+    await waitFor(() => ctx.db.prepare("SELECT 1 AS x FROM messages WHERE chat_id = ? AND content LIKE '%**Version two** conflicts with **Version one**, which was just merged (src/shared.txt)%'").get(chat.id) as any);
+    expect(execFileSync("git", ["rev-parse", "HEAD"], { cwd: two.worktree, encoding: "utf8" })).toBe(before);
+    expect(execFileSync("git", ["status", "--porcelain"], { cwd: two.worktree, encoding: "utf8" })).toBe("");
+    expect(ctx.orch.task(two.id).status).toBe("approved");
+  });
+
   it("stores attachments, gives them to the planner, and clears the cache", async () => {
     const call = (ctx as any).call;
     const project = await call("POST", "/api/projects", { name: "att", source: "local", path: repo });
