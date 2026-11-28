@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
-import { del, parseJson, useLoad } from "../../api.ts";
+import { del, get, parseJson, useLoad } from "../../api.ts";
+import { addCases, casesLine, casesUrl, hasMoreCases } from "./caseList.ts";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,72 @@ type CaseRow = { position: number; case_key: string; input: string; expected: st
 
 /** The open dataset and version; the page keeps it so it survives a tab switch. */
 export type DatasetPick = { datasetId: number | null; versionId: number | null };
+
+/** The cases of one version: the first 20, then 100 more per press. The parent keys it by version, so a new version starts again. */
+function CasesTable({ versionId, total }: { versionId: number; total: number }) {
+  const [rows, setRows] = useState<CaseRow[] | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const live = useRef(true);
+  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+
+  const [attempt, setAttempt] = useState(0);
+
+  // First page: state is set only in the request callbacks. The initial state is already busy with no error.
+  useEffect(() => {
+    let on = true;
+    get<CaseRow[]>(casesUrl(versionId, 0))
+      .then((page) => { if (on) { setRows(page); setBusy(false); } })
+      .catch((e: unknown) => { if (on) { setError(e instanceof Error ? e.message : String(e)); setBusy(false); } });
+    return () => { on = false; };
+  }, [versionId, attempt]);
+
+  const retry = () => { setBusy(true); setError(null); setAttempt((n) => n + 1); };
+
+  const more = async (offset: number) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const page = await get<CaseRow[]>(casesUrl(versionId, offset));
+      if (live.current) setRows((list) => addCases(list ?? [], page));
+    } catch (e) {
+      if (live.current) setError(e instanceof Error ? e.message : String(e));
+    }
+    if (live.current) setBusy(false);
+  };
+
+  return (
+    <>
+      {error && (
+        <div className="flex items-center gap-2">
+          <p role="alert" className="text-sm text-destructive">{error}</p>
+          {!rows && <Button variant="outline" size="sm" disabled={busy} onClick={retry}>Try again</Button>}
+        </div>
+      )}
+      {rows && (
+        <Table>
+          <TableHeader>
+            <TableRow><TableHead>Id</TableHead><TableHead>Input</TableHead><TableHead>Expected</TableHead><TableHead>Tags</TableHead></TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((c) => (
+              <TableRow key={`${c.position}`}>
+                <TableCell className="whitespace-nowrap">{c.case_key}</TableCell>
+                <TableCell className="whitespace-pre-wrap break-words">{c.input.length > 300 ? `${c.input.slice(0, 300)}…` : c.input}</TableCell>
+                <TableCell className="whitespace-pre-wrap break-words">{c.expected ?? ""}</TableCell>
+                <TableCell>{c.tags.join(", ")}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+      {rows && <p className="text-xs text-muted-foreground">{casesLine(rows.length, total)}</p>}
+      {rows && hasMoreCases(rows.length, total) && (
+        <div><Button variant="outline" size="sm" disabled={busy} onClick={() => void more(rows.length)}>Show more cases</Button></div>
+      )}
+    </>
+  );
+}
 
 /** Datasets of one project: the narrow list, the versions of the open one and its first cases. */
 export function DatasetsPanel({ projectId, pick, onPick, status, onStatusDone }: {
@@ -49,7 +116,6 @@ export function DatasetsPanel({ projectId, pick, onPick, status, onStatusDone }:
   // The chosen version, or the newest one of the open dataset until the user picks another.
   const shown = detail.data && detail.data.id === current ? detail.data : null;
   const versionId = shown ? (shown.versions.some((v) => v.id === pickedVersion) ? pickedVersion : (shown.versions[0]?.id ?? null)) : null;
-  const cases = useLoad<CaseRow[]>(versionId === null ? null : `/api/dataset-versions/${versionId}/cases?limit=20`);
 
   const remove = async (id: number) => {
     await del(`/api/datasets/${id}`);
@@ -152,24 +218,9 @@ export function DatasetsPanel({ projectId, pick, onPick, status, onStatusDone }:
               </>
             );
           })()}
-          {cases.data && (
-            <Table>
-              <TableHeader>
-                <TableRow><TableHead>Id</TableHead><TableHead>Input</TableHead><TableHead>Expected</TableHead><TableHead>Tags</TableHead></TableRow>
-              </TableHeader>
-              <TableBody>
-                {cases.data.map((c) => (
-                  <TableRow key={`${c.position}`}>
-                    <TableCell className="whitespace-nowrap">{c.case_key}</TableCell>
-                    <TableCell className="whitespace-pre-wrap break-words">{c.input.length > 300 ? `${c.input.slice(0, 300)}…` : c.input}</TableCell>
-                    <TableCell className="whitespace-pre-wrap break-words">{c.expected ?? ""}</TableCell>
-                    <TableCell>{c.tags.join(", ")}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+          {versionId !== null && (
+            <CasesTable key={versionId} versionId={versionId} total={shown.versions.find((x) => x.id === versionId)?.case_count ?? 0} />
           )}
-          {cases.data && <p className="text-xs text-muted-foreground">First {cases.data.length} cases.</p>}
         </CardContent>
       </Card>
       )}
