@@ -17,6 +17,7 @@ import { pathAllowed } from "../src/orchestrator/git.ts";
 import { parseAllowedTools } from "../src/engines/types.ts";
 import { lastJsonBlock, takeWikiFromSummary, CLAUDE_WIKI_INSTRUCTIONS } from "../src/engines/claudeCli.ts";
 import { normalizePlan } from "../src/orchestrator/orchestrator.ts";
+import { unmergedDependency } from "../src/orchestrator/overlap.ts";
 import { Vault, hashPassword, verifyPassword } from "../src/crypto.ts";
 
 describe("command allow-list", () => {
@@ -149,6 +150,16 @@ describe("structured output", () => {
   it("normalizes plan slugs and drops empty tasks", () => {
     const p = normalizePlan({ reply: "r", tasks: [{ title: "Fix Login!", spec: "x" }, { slug: "fix-login", spec: "y" }, { title: "empty", spec: " " }] }, []);
     expect(p.tasks.map((t) => t.slug)).toEqual(["fix-login", "fix-login-2"]);
+  });
+  it("keeps a task's after list as slugs, and the slug it was written with", () => {
+    const p = normalizePlan({ reply: "r", tasks: [{ slug: "api", spec: "x" }, { slug: "Web UI", spec: "y", after: ["API", " "] }] }, ["api"]);
+    expect(p.tasks.map((t) => [t.slug, t.key, t.after])).toEqual([["api-2", "api", []], ["web-ui", "web-ui", ["api"]]]);
+  });
+  it("finds the first task a task waits for", () => {
+    const all = new Map([[1, { id: 1, status: "merged" }], [2, { id: 2, status: "approved" }], [3, { id: 3, status: "failed" }]]);
+    expect(unmergedDependency([1, 2, 3], (id) => all.get(id))?.id).toBe(2);
+    expect(unmergedDependency([1, 99], (id) => all.get(id))).toBeUndefined();
+    expect(unmergedDependency([], (id) => all.get(id))).toBeUndefined();
   });
 });
 

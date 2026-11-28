@@ -100,6 +100,7 @@ export const PLAN_TOOL: ToolDef = {
             spec: { type: "string", description: "Markdown: Goal, Behaviour, Tests, Out of scope" },
             paths: { type: "array", items: { type: "string" }, description: "folders/files the task may change; folders end with /" },
             worker: { type: "string", description: "name of the developer agent to use (optional)" },
+            after: { type: "array", items: { type: "string" }, description: "slugs of tasks (in this plan or not merged yet) whose code this task needs; it starts after they are merged" },
           },
         },
       },

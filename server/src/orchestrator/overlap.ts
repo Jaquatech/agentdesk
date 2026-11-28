@@ -26,6 +26,15 @@ export const isStuck = (status: string) => ["needs_attention", "failed", "interr
 /** One chat message per blocker, and one more if it stops: the key must not change with the blocker's other statuses. */
 export const waitKey = (taskId: number, blocker: { id: number; status: string }) => `${taskId}:wait:${blocker.id}:${isStuck(blocker.status)}`;
 
+/** The first task of \`afterIds\` that is not merged yet: the task waits for it. Deleted tasks do not hold it up. */
+export function unmergedDependency<T extends { id: number; status: string }>(afterIds: number[], byId: (id: number) => T | undefined): T | undefined {
+  for (const id of afterIds) {
+    const d = byId(id);
+    if (d && d.status !== "merged") return d;
+  }
+  return undefined;
+}
+
 export type PlanningTask = { id: number; title: string; status: string; paths: string; sprint_id: number | null };
 
 const WORKING = ["building", "verifying", "reviewing"];
