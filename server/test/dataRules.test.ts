@@ -182,6 +182,48 @@ describe("data rules", () => {
     expect((await send("POST", `${base()}/test`, {})).statusCode).toBe(400);
   });
 
+  it("`only` runs just the named rule, even a switched-off one, and refuses wrong values", async () => {
+    const text = "mail anna.example@example.com host 10.1.2.3 Acme Maija Meikalainen";
+    await call("PUT", `/api/projects/${projectId}/sensitive-terms`, { people: ["Maija Meikalainen"], terms: [] });
+    const list = (await call("POST", base(), { kind: "list", name: "Clients", label: "CLIENT", body: "Acme" })).id;
+    const pattern = (await call("POST", base(), { kind: "pattern", name: "Hosts", label: "NET", body: "10\\.1\\.2\\.3", enabled: false })).id;
+    await send("PUT", `${base()}/off`, { off: ["email", "people"] });
+    const values = async (only?: string) => {
+      const r = await send("POST", `${base()}/test`, only === undefined ? { text } : { text, only });
+      expect(r.statusCode).toBe(200);
+      return r.json().matches.map((m: any) => m.value);
+    };
+    expect(await values()).toEqual(["example.com", "10.1.2.3", "Acme"]);
+    expect(await values("email")).toEqual(["anna.example@example.com"]);
+    expect(await values("people")).toEqual(["Maija Meikalainen"]);
+    expect(await values("ip")).toEqual(["10.1.2.3"]);
+    expect(await values(`rule:${list}`)).toEqual(["Acme"]);
+    expect(await values(`rule:${pattern}`)).toEqual(["10.1.2.3"]);
+    expect(await values("terms")).toEqual([]);
+
+    for (const bad of ["nope", "rule:99999", "rule:x", ""]) {
+      const r = await send("POST", `${base()}/test`, { text, only: bad });
+      expect(r.statusCode).toBe(400);
+      expect(typeof r.json().error).toBe("string");
+    }
+    expect((await send("POST", `${base()}/test`, { text, only: 5 })).statusCode).toBe(400);
+    const other = (await call("POST", "/api/projects", { name: "df2", source: "local", path: repo, data_factory: 1 })).id;
+    expect((await send("POST", `/api/projects/${other}/data-rules/test`, { text, only: `rule:${list}` })).statusCode).toBe(400);
+  });
+
+  it("`only` follows the value-check option of secret_assign", async () => {
+    const run = async (only: string) => (await call("POST", `${base()}/test`, { text: "token: required", only })).matches.length;
+    expect(await run("secret_assign")).toBe(0);
+    expect(await run("secret_value_check")).toBe(0);
+    await send("PUT", `${base()}/off`, { off: ["secret_value_check"] });
+    expect(await run("secret_assign")).toBe(1);
+    expect(await run("secret_value_check")).toBe(1);
+    await send("PUT", `${base()}/off`, { off: ["secret_assign"] });
+    expect(await run("secret_assign")).toBe(0);
+    await send("PUT", `${base()}/off`, { off: ["secret_assign", "secret_value_check"] });
+    expect(await run("secret_assign")).toBe(1);
+  });
+
   it("routes refuse a project with the Data factory off", async () => {
     const rule = (await call("POST", base(), { kind: "list", name: "n", label: "AB", body: "alpha" })).id;
     ctx.db.prepare("UPDATE projects SET data_factory = 0 WHERE id = ?").run(projectId);

@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import type { DB } from "../db.ts";
 import { previewText } from "./anonymize.ts";
 import {
-  cleanOff, cleanRule, createRule, deleteRule, listRules, loadRules, MAX_TEST_CHARS, PatternTimeError, readOff, ruleRow, updateRule,
+  cleanOff, cleanRule, createRule, deleteRule, listRules, loadOnlyRule, loadRules, MAX_TEST_CHARS, PatternTimeError, readOff, ruleRow, updateRule,
   writeOff,
 } from "./dataRules.ts";
 import { readTerms } from "./pipeline.ts";
@@ -73,7 +73,11 @@ export function registerDataRuleRoutes(app: FastifyInstance, db: DB, projectOn: 
     const text = ((req.body ?? {}) as { text?: unknown }).text;
     if (typeof text !== "string") return fail(reply, 400, "text must be text");
     if (text.length > MAX_TEST_CHARS) return fail(reply, 400, `The text can be up to ${MAX_TEST_CHARS} characters`);
-    const { off, custom } = loadRules(db, id);
+    const only = (req.body as { only?: unknown }).only;
+    if (only !== undefined && typeof only !== "string") return fail(reply, 400, "only must be text");
+    const rules = only === undefined ? loadRules(db, id) : loadOnlyRule(db, id, only);
+    if (typeof rules === "string") return fail(reply, 400, rules);
+    const { off, custom } = rules;
     try {
       return previewText(text, readTerms(db, id), { off, custom });
     } catch (e) {

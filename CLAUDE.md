@@ -41,7 +41,7 @@ Node >= 22.13 (uses the built-in `node:sqlite`). The UI is shadcn/ui on Tailwind
 | Attachment Markdown copies, paging, `read_attachment` | `server/src/attachmentMarkdown.ts`, `server/src/attachments.ts` |
 | UI pages | `web/src/pages/` (Documents, Scrum, Teams, Agents, Chat, Settings, ...) |
 | Chat drafts (unsent text and attachments, per chat) | `web/src/lib/chatDraft.ts` |
-| Data factory (datasets, runs, judge, review, reports) | `server/src/dataFactory/`, `web/src/pages/dataFactory/` (tabs in `sections.ts`; Data rules tab: `RulesPanel.tsx`, `RuleDialog.tsx`, `TryRules.tsx`, pure helpers in `rules.ts`; routes in `server/src/dataFactory/dataRuleRoutes.ts`) |
+| Data factory (datasets, runs, judge, review, reports) | `server/src/dataFactory/`, `web/src/pages/dataFactory/` (tabs in `sections.ts`; Data rules tab, laid out like the Project wiki page (rule list left, selected rule and its test right): `RulesPanel.tsx` (list, switches, wiring), `RuleDetail.tsx` (selected rule), `TryRules.tsx` (Input/Output test, `only` for the selected rule), `RuleDialog.tsx`, pure helpers in `rules.ts` (`ruleSections`, `testBody`, `selectionAfterDelete`); routes in `server/src/dataFactory/dataRuleRoutes.ts`, `POST .../data-rules/test` takes an optional `only` handled by `loadOnlyRule` in `dataRules.ts`) |
 | Documents (wiki: General guides, project sections, task pages) | `server/src/documents.ts`, `web/src/pages/DocumentsPage.tsx` (General pages only; a project page address redirects), `web/src/pages/ProjectWikiPage.tsx` (`#/wiki/<project>?doc=<id>`, sidebar item unless `project_wiki` is 0), shared view, dialog and pure helpers in `web/src/components/documents/` |
 
 ## How the pieces fit

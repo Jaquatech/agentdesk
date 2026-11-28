@@ -21,7 +21,7 @@ const TITLES = { people: "Names of people", terms: "Other terms" };
 
 /** Add or edit one rule. Server errors are shown in the dialog. */
 export function RuleDialog({ projectId, target, onClose, onSaved }: {
-  projectId: number; target: RuleTarget; onClose: () => void; onSaved: () => void;
+  projectId: number; target: RuleTarget; onClose: () => void; onSaved: (savedId?: number) => void;
 }) {
   const own = target.type === "own" ? target.rule : null;
   const kind: "list" | "pattern" = target.type === "new" ? target.kind : own ? own.kind : "list";
@@ -49,8 +49,12 @@ export function RuleDialog({ projectId, target, onClose, onSaved }: {
         await put(`/api/projects/${projectId}/sensitive-terms`, { ...target.terms, [target.which]: parseListLines(body) });
       } else {
         const request = ruleBody({ kind, name, label, body, ignoreCase, enabled });
-        if (own) await put(`/api/data-rules/${own.id}`, request);
-        else await post(`/api/projects/${projectId}/data-rules`, request);
+        if (own) {
+          await put(`/api/data-rules/${own.id}`, request);
+        } else {
+          onSaved((await post<OwnRule>(`/api/projects/${projectId}/data-rules`, request)).id);
+          return;
+        }
       }
       onSaved();
     } catch (e) {

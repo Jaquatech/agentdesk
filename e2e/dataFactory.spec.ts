@@ -28,7 +28,7 @@ test("every Data factory tab opens by address and shows its own text", async ({ 
   const shows: Record<string, () => Promise<void>> = {
     import: () => expect(main.getByText("Import a dataset").first()).toBeVisible(),
     datasets: () => expect(main.getByRole("button", { name: /^support-questions/ })).toBeVisible(),
-    rules: () => expect(main.getByText("Default rules", { exact: true })).toBeVisible(),
+    rules: () => expect(main.getByRole("button", { name: "Add word list" })).toBeVisible(),
     models: () => expect(main.getByRole("button", { name: "Add model" }).first()).toBeVisible(),
     judge: () => expect(main.getByText("Scoring guide").first()).toBeVisible(),
     runs: () => expect(main.getByRole("button", { name: DEMO_RUN })).toBeVisible(),
