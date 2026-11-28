@@ -29,7 +29,7 @@ for (const theme of ["dark", "light"] as const) test(`no accessibility violation
   expect(await scanRoutes(page, theme, pages)).toEqual([]);
 });
 
-const dataFactoryTabs = ["import", "datasets", "models", "judge", "runs", "review", "reports"];
+const dataFactoryTabs = ["import", "datasets", "rules", "models", "judge", "runs", "review", "reports"];
 for (const theme of ["dark", "light"] as const) test(`no accessibility violations on any Data factory tab (${theme} theme)`, async ({ page }) => {
   expect(await scanRoutes(page, theme, dataFactoryTabs.map((tab) => `#/data-factory/1?tab=${tab}`))).toEqual([]);
 });
