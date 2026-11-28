@@ -14,6 +14,7 @@ import { registerReportRoutes } from "./reportRoutes.ts";
 import { registerCompareRoutes } from "./compareRoutes.ts";
 import { registerRunner }from "./runnerRoutes.ts";
 import { registerPipelineRoutes } from "./pipelineRoutes.ts";
+import { registerDataRuleRoutes } from "./dataRuleRoutes.ts";
 
 const FORMATS = new Set(["jsonl", "json", "csv"]);
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -42,6 +43,7 @@ export function registerDataFactory(app: FastifyInstance, db: DB, dataDir: strin
   registerReportRoutes(app, db, projectOn);
   registerCompareRoutes(app, db, projectOn);
   registerPipelineRoutes(app, db, dataDir, projectOn);
+  registerDataRuleRoutes(app, db, projectOn);
 
   const datasetProject = (id: number) =>
     (db.prepare("SELECT project_id FROM eval_datasets WHERE id = ?").get(id) as { project_id: number } | undefined)?.project_id;

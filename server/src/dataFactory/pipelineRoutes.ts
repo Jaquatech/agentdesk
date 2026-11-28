@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { DB } from "../db.ts";
+import { customKinds, PatternTimeError } from "./dataRules.ts";
 import {
   approveVersion, checkVersion, cleanTermList, deleteVersion, readOptions, readTerms, versionRow, writeTerms,
 } from "./pipeline.ts";
@@ -37,18 +38,23 @@ export function registerPipelineRoutes(app: FastifyInstance, db: DB, dataDir: st
     const v = checked(req, reply);
     if (!v) return;
     const b = (req.body ?? {}) as Record<string, unknown>;
-    const options = readOptions(b);
+    const options = readOptions(b, customKinds(db, v.project_id));
     if (typeof options === "string") return fail(reply, 400, options);
     const offset = b.offset === undefined ? 0 : b.offset;
     if (typeof offset !== "number" || !Number.isInteger(offset) || offset < 0) return fail(reply, 400, "offset must be a whole number, 0 or more");
-    return checkVersion(db, v, options, offset);
+    try {
+      return checkVersion(db, v, options, offset);
+    } catch (e) {
+      if (e instanceof PatternTimeError) return fail(reply, 400, e.message);
+      throw e;
+    }
   });
 
   app.post("/api/dataset-versions/:id/approve", async (req, reply) => {
     const v = checked(req, reply);
     if (!v) return;
     const b = (req.body ?? {}) as Record<string, unknown>;
-    const options = readOptions(b);
+    const options = readOptions(b, customKinds(db, v.project_id));
     if (typeof options === "string") return fail(reply, 400, options);
     const r = approveVersion(db, dataDir, v, { ...options, deleteOriginal: b.delete_original !== false });
     if (!r.ok) return fail(reply, r.status, r.error);

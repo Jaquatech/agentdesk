@@ -165,12 +165,29 @@ export const BUILTIN_RULES: readonly BuiltinRule[] = [
   },
 ];
 
-export type FindOptions = { off?: ReadonlySet<string> };
+/** A kind of finding: a built-in one, or `custom:<label>` for a rule the project wrote. */
+export type FindKind = SensitiveKind | `custom:${string}`;
 
-export type SensitiveMatch = { kind: SensitiveKind; start: number; end: number; value: string };
+export type Span = { start: number; end: number };
+
+/** One own rule, ready to run. Own rules never come from this file's patterns; they are built in dataRules.ts. */
+export type CustomFinder = { label: string; find: (text: string) => Span[] };
+export type CustomRules = {
+  /** Run before the built-in rules. */
+  patterns: CustomFinder[];
+  /** Run after the people and terms lists. */
+  lists: CustomFinder[];
+  /** Every label in use: `<label>_n` is a placeholder and is never found again. */
+  labels: string[];
+};
+
+export type FindOptions = { off?: ReadonlySet<string>; custom?: CustomRules };
+
+export type SensitiveMatch = { kind: FindKind; start: number; end: number; value: string };
 export type SensitiveTerms = { people: string[]; terms: string[] };
 
-type Span = { start: number; end: number };
+export const customKind = (label: string): FindKind => `custom:${label}`;
+export const isCustomKind = (kind: string): kind is `custom:${string}` => kind.startsWith("custom:");
 
 /** What the anonymizer writes in place of a value; such text is never reported again. */
 export const PLACEHOLDER_SHAPE = /^(?:Person|Term|Email|Phone|ID|BusinessID|Card|IBAN|IP|Host|Secret)_\d+$/;
@@ -414,7 +431,7 @@ function phoneSpans(text: string): Span[] {
 
 const REGEX_SPECIAL = /[.*+?^${}()|[\]\\]/g;
 
-function entrySpans(text: string, entries: string[]): Span[] {
+export function entrySpans(text: string, entries: string[], ignoreCase = true): Span[] {
   const out: Span[] = [];
   const seen = new Set<string>();
   for (const raw of entries) {
@@ -422,11 +439,11 @@ function entrySpans(text: string, entries: string[]): Span[] {
     const star = entry.endsWith("*");
     const base = star ? entry.slice(0, -1).trim() : entry;
     if (entry.length < 2 || base.length < 2) continue;
-    const key = (star ? "*" : "") + base.toLowerCase();
+    const key = (star ? "*" : "") + (ignoreCase ? base.toLowerCase() : base);
     if (seen.has(key)) continue;
     seen.add(key);
     const body = base.replace(REGEX_SPECIAL, "\\$&");
-    const re = new RegExp(`(?<!${WORD})${body}${star ? `${WORD}*` : `(?!${WORD})`}`, "giu");
+    const re = new RegExp(`(?<!${WORD})${body}${star ? `${WORD}*` : `(?!${WORD})`}`, ignoreCase ? "giu" : "gu");
     for (const m of text.matchAll(re)) out.push({ start: m.index, end: m.index + m[0].length });
   }
   return out;
@@ -456,13 +473,20 @@ export function findSensitive(text: string, terms: SensitiveTerms, options: Find
     person: run("people", () => entrySpans(text, terms.people)),
     term: run("terms", () => entrySpans(text, terms.terms)),
   };
+  const custom = options.custom;
+  const groups: { kind: FindKind; spans: Span[] }[] = [];
+  for (const p of custom?.patterns ?? []) groups.push({ kind: customKind(p.label), spans: p.find(text) });
+  for (const kind of SENSITIVE_KINDS) groups.push({ kind, spans: found[kind] });
+  for (const l of custom?.lists ?? []) groups.push({ kind: customKind(l.label), spans: l.find(text) });
+  const customShape = custom && custom.labels.length > 0 ? new RegExp(`^(?:${custom.labels.join("|")})_\\d+$`) : null;
+
   const taken = new Uint8Array(text.length);
   const out: SensitiveMatch[] = [];
-  for (const kind of SENSITIVE_KINDS) {
-    const spans = found[kind].slice().sort((a, b) => a.start - b.start || b.end - a.end);
+  for (const { kind, spans: unsorted } of groups) {
+    const spans = unsorted.slice().sort((a, b) => a.start - b.start || b.end - a.end);
     for (const s of spans) {
       const value = text.slice(s.start, s.end);
-      if (PLACEHOLDER_SHAPE.test(value)) continue;
+      if (PLACEHOLDER_SHAPE.test(value) || customShape?.test(value)) continue;
       let free = true;
       for (let i = s.start; i < s.end; i++) {
         if (taken[i]) {

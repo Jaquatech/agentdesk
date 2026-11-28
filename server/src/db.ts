@@ -573,6 +573,23 @@ const MIGRATIONS: string[] = [
   ALTER TABLE eval_dataset_versions ADD COLUMN cleaned_counts TEXT NOT NULL DEFAULT '';
   ALTER TABLE projects ADD COLUMN sensitive_terms TEXT NOT NULL DEFAULT '';
   `,
+  // Data rules per project: own word lists and patterns, and the built-in rules a project turned off (JSON array of ids).
+  `
+  CREATE TABLE eval_data_rules (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('list','pattern')),
+    name TEXT NOT NULL,
+    label TEXT NOT NULL,
+    body TEXT NOT NULL,
+    ignore_case INTEGER NOT NULL DEFAULT 1,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  CREATE INDEX idx_eval_data_rules_project ON eval_data_rules(project_id);
+  ALTER TABLE projects ADD COLUMN data_rules_off TEXT NOT NULL DEFAULT '';
+  `,
 ];
 
 export function openDb(file: string): DB {

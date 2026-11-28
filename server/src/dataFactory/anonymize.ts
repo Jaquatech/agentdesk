@@ -3,7 +3,10 @@
  * is logged. The matching rules are in sensitive.ts.
  */
 import { createHash } from "node:crypto";
-import { findSensitive, type FindOptions, type SensitiveKind, type SensitiveMatch, type SensitiveTerms } from "./sensitive.ts";
+import {
+  findSensitive, isCustomKind, type CustomRules, type FindKind, type FindOptions, type SensitiveKind, type SensitiveMatch,
+  type SensitiveTerms,
+} from "./sensitive.ts";
 
 export type CaseLike = {
   id: string;
@@ -15,7 +18,7 @@ export type CaseLike = {
 
 export type Finding = {
   key: string;
-  kind: SensitiveKind;
+  kind: FindKind;
   value: string;
   placeholder: string;
   count: number;
@@ -25,14 +28,16 @@ export type Finding = {
 
 export type AnonymizeOptions = {
   disabledKeys?: Iterable<string>;
-  disabledKinds?: Iterable<SensitiveKind>;
+  disabledKinds?: Iterable<FindKind>;
   /** Built-in rule ids (and `people`, `terms`) that find nothing. */
   off?: ReadonlySet<string>;
+  /** The project's own rules. */
+  custom?: CustomRules;
 };
 export type AnonymizeResult<C extends CaseLike> = {
   cases: C[];
   changed: number[];
-  counts: Partial<Record<SensitiveKind, number>>;
+  counts: Partial<Record<FindKind, number>>;
 };
 
 const PREFIX: Record<SensitiveKind, string> = {
@@ -49,7 +54,15 @@ const PREFIX: Record<SensitiveKind, string> = {
   secret: "Secret",
 };
 
-const PLACEHOLDER_IN_TEXT = /(?<![A-Za-z0-9_])(?:Person|Term|Email|Phone|ID|BusinessID|Card|IBAN|IP|Host|Secret)_\d+(?![A-Za-z0-9_])/g;
+const BUILTIN_WORDS = "Person|Term|Email|Phone|ID|BusinessID|Card|IBAN|IP|Host|Secret";
+
+/** Placeholders already in a text: the built-in words and the project's labels. */
+function placeholderInText(custom?: CustomRules): RegExp {
+  const words = custom && custom.labels.length > 0 ? `${BUILTIN_WORDS}|${custom.labels.join("|")}` : BUILTIN_WORDS;
+  return new RegExp(`(?<![A-Za-z0-9_])(?:${words})_\\d+(?![A-Za-z0-9_])`, "g");
+}
+
+const prefixOf = (kind: FindKind): string => (isCustomKind(kind) ? kind.slice("custom:".length) : PREFIX[kind]);
 const WORD_ONLY = /^[\p{L}\p{M}\p{N}_]+$/u;
 const MAX_EXAMPLES = 3;
 const EXAMPLE_CHARS = 80;
@@ -106,7 +119,7 @@ function normaliser(terms: SensitiveTerms): Normaliser {
   };
 }
 
-function keyOf(kind: SensitiveKind, normalised: string): string {
+function keyOf(kind: FindKind, normalised: string): string {
   return createHash("sha256").update(`${kind}\0${normalised}`).digest("hex").slice(0, 12);
 }
 
@@ -128,9 +141,10 @@ function scan(cases: CaseLike[], terms: SensitiveTerms, find: FindOptions): Scan
   const byKey = new Map<string, Finding>();
   const caseSets = new Map<string, Set<number>>();
   const existing = new Set<string>();
+  const inText = placeholderInText(find.custom);
   cases.forEach((c, index) => {
     mapCase(c, (text) => {
-      for (const p of text.matchAll(PLACEHOLDER_IN_TEXT)) existing.add(p[0]);
+      for (const p of text.matchAll(inText)) existing.add(p[0]);
       for (const m of findSensitive(text, terms, find)) {
         const key = keyOf(m.kind, normalise(m));
         let f = byKey.get(key);
@@ -149,16 +163,18 @@ function scan(cases: CaseLike[], terms: SensitiveTerms, find: FindOptions): Scan
       return text;
     });
   });
-  const next: Partial<Record<SensitiveKind, number>> = {};
+  // Numbering is per placeholder word, so own rules that share a label share the numbers.
+  const next = new Map<string, number>();
   for (const f of byKey.values()) {
     f.caseCount = caseSets.get(f.key)?.size ?? 0;
-    let n = next[f.kind] ?? 0;
+    const word = prefixOf(f.kind);
+    let n = next.get(word) ?? 0;
     let placeholder: string;
     do {
       n++;
-      placeholder = `${PREFIX[f.kind]}_${n}`;
+      placeholder = `${word}_${n}`;
     } while (existing.has(placeholder));
-    next[f.kind] = n;
+    next.set(word, n);
     f.placeholder = placeholder;
   }
   return { findings: [...byKey.values()], byKey };
@@ -182,12 +198,12 @@ export function anonymizeCases<C extends CaseLike>(
   terms: SensitiveTerms,
   options: AnonymizeOptions = {},
 ): AnonymizeResult<C> {
-  const find: FindOptions = { off: options.off };
+  const find: FindOptions = { off: options.off, custom: options.custom };
   const { byKey } = scan(cases, terms, find);
   const normalise = normaliser(terms);
   const disabledKeys = new Set(options.disabledKeys ?? []);
   const disabledKinds = new Set(options.disabledKinds ?? []);
-  const counts: Partial<Record<SensitiveKind, number>> = {};
+  const counts: Partial<Record<FindKind, number>> = {};
   const replaceIn = (text: string): string => {
     let out = "";
     let at = 0;
@@ -213,4 +229,27 @@ export function anonymizeCases<C extends CaseLike>(
     return next;
   });
   return { cases: result, changed, counts };
+}
+
+// ---- one text, for trying the rules ----
+
+export type TextMatch = { start: number; end: number; value: string; kind: FindKind; placeholder: string };
+
+/** What the rules do to one text. Changes and stores nothing. */
+export function previewText(text: string, terms: SensitiveTerms, options: { off?: ReadonlySet<string>; custom?: CustomRules } = {}) {
+  const find: FindOptions = { off: options.off, custom: options.custom };
+  const c: CaseLike = { id: "", input: text, tags: [], meta: {} };
+  const { byKey } = scan([c], terms, find);
+  const normalise = normaliser(terms);
+  const matches: TextMatch[] = [];
+  let output = "";
+  let at = 0;
+  for (const m of findSensitive(text, terms, find)) {
+    const placeholder = byKey.get(keyOf(m.kind, normalise(m)))?.placeholder;
+    if (!placeholder) continue;
+    matches.push({ start: m.start, end: m.end, value: m.value, kind: m.kind, placeholder });
+    output += text.slice(at, m.start) + placeholder;
+    at = m.end;
+  }
+  return { output: output + text.slice(at), matches };
 }
