@@ -593,6 +593,7 @@ export function registerRoutes(app: FastifyInstance, db: DB, vault: Vault, orch:
     try { orch.retry(id((req.params as Body).id), (req.body as Body)?.worker_id ? id((req.body as Body).worker_id) : undefined); return { ok: true }; }
     catch (err) { return bad(reply, String((err as Error).message)); }
   });
+  action("start", (t) => orch.startProposed(t));
   action("merge", (t) => orch.merge(t));
   action("discard", (t) => orch.discard(t));
 

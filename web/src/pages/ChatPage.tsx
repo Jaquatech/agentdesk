@@ -378,6 +378,7 @@ function ChatView({ data, agents, planning, setPlanning, openTasks }: {
                   const plan = parseJson<PlanExtras>(m.plan, {});
                   return <>
                     {plan.merge_ids?.length ? <ActionCard kind="merge" items={plan.merge_ids.map((id) => ({ id }))} agents={agents} /> : null}
+                    {plan.start_ids?.length ? <ActionCard kind="start" items={plan.start_ids.map((id) => ({ id }))} agents={agents} /> : null}
                     {plan.retry?.length ? <ActionCard kind="retry" items={plan.retry} agents={agents} /> : null}
                     {plan.journal?.length ? <div className="flex items-baseline gap-1.5 text-xs text-muted-foreground"><NotebookPen /> Noted for later chats: {plan.journal.join(" · ")}</div> : null}
                   </>;
@@ -460,9 +461,9 @@ function PlanCard({ tasks, agents, messageId, onEdit, openTasks }: {
   );
 }
 
-type PlanExtras = { merge_ids?: number[]; retry?: { id: number; worker_id?: number }[]; journal?: string[] };
+type PlanExtras = { merge_ids?: number[]; start_ids?: number[]; retry?: { id: number; worker_id?: number }[]; journal?: string[] };
 
-function ActionCard({ kind, items, agents }: { kind: "merge" | "retry"; items: { id: number; worker_id?: number }[]; agents: Agent[] }) {
+function ActionCard({ kind, items, agents }: { kind: "merge" | "start" | "retry"; items: { id: number; worker_id?: number }[]; agents: Agent[] }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<Record<number, string>>({});
@@ -472,7 +473,7 @@ function ActionCard({ kind, items, agents }: { kind: "merge" | "retry"; items: {
   useLiveEvents((ev) => { if (ev.type === "task" && ids.includes(ev.task.id)) setTasks((l) => l.map((t) => (t.id === ev.task.id ? ev.task : t))); });
 
   const RETRYABLE = ["failed", "needs_attention", "interrupted", "cancelled"];
-  const ready = tasks.filter((t) => (kind === "merge" ? t.status === "approved" : RETRYABLE.includes(t.status)));
+  const ready = tasks.filter((t) => (kind === "merge" ? t.status === "approved" : kind === "start" ? t.status === "proposed" : RETRYABLE.includes(t.status)));
   const name = (id?: number | null) => agents.find((a) => a.id === id)?.name;
   const runAll = async () => {
     setBusy(true);
@@ -500,12 +501,12 @@ function ActionCard({ kind, items, agents }: { kind: "merge" | "retry"; items: {
       })}
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" disabled={busy || !ready.length} onClick={runAll}>
-          {kind === "merge" ? <GitMerge data-icon="inline-start" /> : <RotateCcw data-icon="inline-start" />}
+          {kind === "merge" ? <GitMerge data-icon="inline-start" /> : kind === "start" ? <Play data-icon="inline-start" /> : <RotateCcw data-icon="inline-start" />}
           {busy ? (kind === "merge" ? "Merging…" : "Queuing…") : ready.length
-            ? `${kind === "merge" ? "Merge" : "Run again"}: ${ready.length} task${ready.length === 1 ? "" : "s"}`
+            ? `${kind === "merge" ? "Merge" : kind === "start" ? "Run" : "Run again"}: ${ready.length} task${ready.length === 1 ? "" : "s"}`
             : kind === "merge" ? "Nothing left to merge" : "Nothing left to run"}
         </Button>
-        <span className="text-xs text-muted-foreground">{kind === "merge" ? "Squash-merges into the base branch (GitHub: the pull request)." : "Runs on the same branch; progress under Running tasks."}</span>
+        <span className="text-xs text-muted-foreground">{kind === "merge" ? "Squash-merges into the base branch (GitHub: the pull request)." : kind === "start" ? "Runs the proposed task as planned; progress under Running tasks." : "Runs on the same branch; progress under Running tasks."}</span>
       </div>
     </Card>
   );

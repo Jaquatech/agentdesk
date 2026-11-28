@@ -409,6 +409,37 @@ describe("pipeline", () => {
     expect((await call("GET", "/api/tasks?group=nope")).error).toMatch(/Unknown task group/);
   });
 
+  it("lets the planner start a proposed task instead of writing it again", async () => {
+    const call = (ctx as any).call;
+    const project = await call("POST", "/api/projects", { name: "start", source: "local", path: repo });
+    const chat = await call("POST", "/api/chats", { project_id: project.id });
+    const prompts: string[] = [];
+    script = (req) => {
+      if (req.agent.role === "planner") {
+        prompts.push(req.prompt);
+        return prompts.length === 1
+          ? ok("p", { reply: "two", tasks: [{ slug: "header", title: "Header", spec: "x", paths: ["src/"] }, { slug: "footer", title: "Footer", spec: "y", paths: ["src/"] }] })
+          : ok("p", { reply: "starting the footer", tasks: [], start: ["footer", "nope"] });
+      }
+      mkdirSync(join(req.cwd, "src"), { recursive: true });
+      writeFileSync(join(req.cwd, "src", "footer.html"), "<footer></footer>");
+      return req.agent.role === "reviewer" ? ok("r", { verdict: "approve", review: "ok" }) : ok("built");
+    };
+    ctx.orch.start();
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "header and footer" });
+    await waitFor(() => (ctx.db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE chat_id = ?").get(chat.id) as any).n === 2 || undefined);
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "start the footer now" });
+    const reply = await waitFor(() => ctx.db.prepare("SELECT plan FROM messages WHERE chat_id = ? AND role = 'assistant' AND content = 'starting the footer'").get(chat.id) as any);
+    expect(prompts[1]).toContain("Proposed: header, footer.");
+    const footer = ctx.db.prepare("SELECT id FROM tasks WHERE chat_id = ? AND slug = 'footer'").get(chat.id) as any;
+    expect(JSON.parse(reply.plan).start_ids).toEqual([footer.id]);
+
+    expect((await call("POST", `/api/tasks/${footer.id}/start`)).ok).toBe(true);
+    await waitFor(() => ctx.orch.task(footer.id).status === "approved" || undefined);
+    expect(ctx.db.prepare("SELECT status FROM tasks WHERE chat_id = ? AND slug = 'header'").get(chat.id)).toEqual({ status: "proposed" });
+    expect((await call("POST", `/api/tasks/${footer.id}/start`)).error).toMatch(/Task is approved/);
+  });
+
   it("stores attachments, gives them to the planner, and clears the cache", async () => {
     const call = (ctx as any).call;
     const project = await call("POST", "/api/projects", { name: "att", source: "local", path: repo });

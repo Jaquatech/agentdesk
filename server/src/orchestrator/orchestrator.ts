@@ -425,6 +425,8 @@ Base branch: ${project.base_branch}. You are in the project folder (read-only fo
 Answer the latest user message. If code must change, write the tasks; otherwise return an empty task list.
 If the user asks to merge finished work, do not write tasks for it: put the slugs of the approved tasks to merge in \`merge\`
 (they then get a Merge button). Approved tasks: ${tasks.filter((t) => t.status === "approved").map((t) => t.slug).join(", ") || "none"}.
+If the user asks to run tasks that are still proposed, put their slugs in \`start\` (they then get a Run button) and do not write them again.
+Proposed: ${tasks.filter((t) => t.status === "proposed").map((t) => t.slug).join(", ") || "none"}.
 If the user asks to run earlier tasks again, put them in \`retry\` (any chat of this project; set \`worker\` to hand one to another
 developer) instead of writing new tasks. Retryable: ${tasks.filter((t) => RETRYABLE.includes(t.status)).map((t) => t.slug).join(", ") || "none"}.
 Add to \`journal\` only what a later chat must know (a decision, a finding, why something failed); usually nothing.
@@ -441,6 +443,8 @@ ${PLAN_WIKI_LINES.slice(1)}`;
       // Actions refer to task ids, so a button works for tasks from other chats too.
       const merge = (Array.isArray(result.output.merge) ? result.output.merge.map(String) : [])
         .map((s) => bySlug.get(s)).filter((t): t is ProjectTask => !!t && t.status === "approved").map((t) => t.id);
+      const start = (Array.isArray(result.output.start) ? result.output.start.map(String) : [])
+        .map((s) => bySlug.get(s)).filter((t): t is ProjectTask => !!t && t.status === "proposed").map((t) => t.id);
       const retry = (Array.isArray(result.output.retry) ? result.output.retry : [])
         .map((r: string | { slug?: unknown; worker?: unknown } | null) => ({ task: bySlug.get(String(typeof r === "string" ? r : r?.slug)), worker: typeof r === "object" && r?.worker ? String(r.worker) : undefined }))
         .filter((r) => r.task && RETRYABLE.includes(r.task.status))
@@ -454,7 +458,8 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         this.db.prepare("INSERT INTO project_journal (project_id, chat_id, agent_id, text) VALUES (?, ?, ?, ?)").run(chat.project_id, chatId, planner.id, n);
       }
       const msg = this.postMessage(chatId, "assistant", plan.reply, planner.id,
-        plan.tasks.length || merge.length || retry.length || notes.length ? { ...plan, merge_ids: merge, retry, journal: notes } : undefined);
+        plan.tasks.length || merge.length || start.length || retry.length || notes.length
+          ? { ...plan, merge_ids: merge, ...(start.length ? { start_ids: start } : {}), retry, journal: notes } : undefined);
       for (const t of plan.tasks) {
         // A named developer if the planner chose one, otherwise the one with the fewest open tasks.
         const named = t.worker ? this.pickAgent("worker", { teamId, name: t.worker }) : undefined;
@@ -478,6 +483,14 @@ ${PLAN_WIKI_LINES.slice(1)}`;
     return teamAgents(this.db, teamId, "worker")
       .map((a) => ({ a, n: (open.get(a.id) as { n: number }).n }))
       .sort((x, y) => x.n - y.n || x.a.id - y.a.id)[0]?.a;
+  }
+
+  /** Runs one proposed task, from any chat (the planner's Run button); the rest of its plan stays proposed. */
+  startProposed(taskId: number) {
+    const t = this.task(taskId);
+    if (t.status !== "proposed") throw new Error(`Task is ${t.status}`);
+    this.updateTask(taskId, { status: "queued" });
+    this.tick();
   }
 
   approvePlan(messageId: number) {
