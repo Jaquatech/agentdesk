@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { post } from "../../api.ts";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,10 +39,11 @@ export function TryRules({ projectId, selected, rulesKey }: { projectId: number;
   const shown = result && result.for === current ? result.data : null;
 
   return (
-    <section aria-label="Test" className="flex flex-col gap-3 text-sm">
-      <h3 className="font-medium">Test</h3>
+    <Card className="max-w-2xl" role="region" aria-label="Test">
+      <CardHeader><CardTitle>Test</CardTitle></CardHeader>
+      <CardContent className="flex flex-col gap-3 text-sm">
       <p className="text-xs text-muted-foreground">Nothing is saved and nothing is sent to a model. The rules run on this computer.</p>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="Input"><Textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} /></Field>
         <Field label="Output"><Textarea rows={6} readOnly value={shown?.output ?? ""} /></Field>
       </div>
@@ -70,6 +72,7 @@ export function TryRules({ projectId, selected, rulesKey }: { projectId: number;
           )}
         </div>
       )}
-    </section>
+      </CardContent>
+    </Card>
   );
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { kindLabel } from "./pipeline.ts";
 import {
-  groupBuiltins, keepSelection, offBody, parseListLines, ruleKeys, ruleSections, selectionAfterDelete, testBody,
+  groupBuiltins, keepSelection, offBody, parseListLines, ruleBody, ruleKeys, ruleSections, ruleSubline, selectionAfterDelete, testBody,
   type Builtin, type DataRules, type OwnRule,
 } from "./rules.ts";
 
@@ -27,7 +27,6 @@ describe("rule list", () => {
   it("lists default groups, word lists and patterns with their keys in order", () => {
     const sections = ruleSections(full);
     expect(sections.map((s) => s.heading)).toEqual(["Secrets", "Network", "Your word lists", "Your patterns"]);
-    expect(sections.map((s) => s.add)).toEqual([undefined, undefined, "list", "pattern"]);
     expect(ruleKeys(sections)).toEqual(["a", "c", "b", "people", "terms", "rule:5", "rule:7"]);
     expect(sections.flatMap((s) => s.items).map((i) => i.on)).toEqual([true, true, false, true, false, false, true]);
   });
@@ -48,6 +47,36 @@ describe("rule list", () => {
     expect(keepSelection(["a", "b"], "gone")).toBe("a");
     expect(keepSelection(["a", "b"], "b")).toBe("b");
     expect(keepSelection([], "b")).toBeNull();
+  });
+});
+
+describe("ruleSubline", () => {
+  const sections = ruleSections({
+    builtins: [rule("a", "Secrets")],
+    lists: { people: { enabled: true }, terms: { enabled: true } },
+    rules: [
+      { id: 5, kind: "list", name: "L", label: "Customer", body: "a\nb", ignore_case: 1, enabled: 1 },
+      { id: 7, kind: "pattern", name: "P", label: "Order", body: "x", ignore_case: 1, enabled: 1 },
+    ],
+  });
+  const item = (key: string) => sections.flatMap((s) => s.items).find((i) => i.key === key)!;
+  it("shows the placeholder of a default rule and a pattern", () => {
+    expect(ruleSubline(item("a"))).toBe("X_n");
+    expect(ruleSubline(item("rule:7"))).toBe("Order_n");
+  });
+  it("adds the entry count for a word list", () => {
+    expect(ruleSubline(item("rule:5"), 2)).toBe("Customer_n - 2 entries");
+    expect(ruleSubline(item("people"), 1)).toBe("Person_n - 1 entry");
+  });
+});
+
+describe("ruleBody for each kind of the add dialog", () => {
+  const form = { name: " N ", label: " Lbl ", body: " a \n\na\nb", ignoreCase: false, enabled: true };
+  it("sends a word list with cleaned entries", () => {
+    expect(ruleBody({ ...form, kind: "list" })).toEqual({ kind: "list", name: "N", label: "Lbl", body: "a\nb", ignore_case: false, enabled: true });
+  });
+  it("sends a pattern with its expression as typed", () => {
+    expect(ruleBody({ ...form, kind: "pattern" })).toEqual({ kind: "pattern", name: "N", label: "Lbl", body: " a \n\na\nb", ignore_case: false, enabled: true });
   });
 });
 
