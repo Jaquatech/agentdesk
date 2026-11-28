@@ -23,7 +23,7 @@ describe("data rules", () => {
   const approve = (versionId: number, body: unknown = {}) => send("POST", `/api/dataset-versions/${versionId}/approve`, body);
   const inputsOf = (versionId: number) =>
     (ctx.db.prepare("SELECT input FROM eval_cases WHERE version_id = ? ORDER BY position").all(versionId) as { input: string }[]).map((r) => r.input);
-  const approvedCopy = (_versionId?: number) =>
+  const approvedCopy = () =>
     ctx.db.prepare("SELECT id FROM eval_dataset_versions WHERE cleaned_from IS NOT NULL AND approved_at IS NOT NULL AND dataset_id = ?").get(datasetId) as { id: number } | undefined;
   const pad = (...first: string[]) => [...first, "x1", "x2", "x3", "x4", "x5"].slice(0, Math.max(6, first.length));
 
@@ -108,7 +108,7 @@ describe("data rules", () => {
     expect(check.counts).toEqual({ "custom:CLIENT": 3, "custom:ORDER": 2 });
     expect(check.findings.map((f: any) => f.placeholder).sort()).toEqual(["CLIENT_1", "CLIENT_2", "ORDER_1", "ORDER_2"]);
     expect((await approve(v)).statusCode).toBe(200);
-    const copy = approvedCopy(v)!;
+    const copy = approvedCopy()!;
     expect(inputsOf(copy.id).slice(0, 2)).toEqual(["CLIENT_1 bought ORDER_1", "CLIENT_2 and CLIENT_1 again, ORDER_2 too"]);
     expect(JSON.parse((ctx.db.prepare("SELECT cleaned_counts FROM eval_dataset_versions WHERE id = ?").get(copy.id) as any).cleaned_counts)).toEqual({ "custom:CLIENT": 3, "custom:ORDER": 2 });
   });
@@ -137,7 +137,7 @@ describe("data rules", () => {
     const check = await call("POST", `/api/dataset-versions/${v}/check`, {});
     expect(check.finding_count).toBe(0);
     expect((await approve(v)).statusCode).toBe(200);
-    expect(inputsOf(approvedCopy(v)?.id ?? v)[0]).toBe("mail anna.example@example.com about Maija Meikalainen");
+    expect(inputsOf(approvedCopy()?.id ?? v)[0]).toBe("mail anna.example@example.com about Maija Meikalainen");
   });
 
   it("an own pattern wins over the phone rule on the same digits; disabled_kinds accepts own kinds", async () => {
@@ -170,7 +170,7 @@ describe("data rules", () => {
     expect(approved.json().error).toBe(message);
     expect(Date.now() - t0).toBeLessThan(5000);
     expect(ctx.db.prepare("SELECT approved_at FROM eval_dataset_versions WHERE id = ?").get(v)).toEqual({ approved_at: null });
-    expect(approvedCopy(v)).toBeUndefined();
+    expect(approvedCopy()).toBeUndefined();
   });
 
   it("the test route returns output and matches, and limits the text", async () => {
