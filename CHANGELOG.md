@@ -10,6 +10,8 @@
 
 ### Added
 - Projects: "After-build commands" run by AgentDesk after each build round, before the commit, and what they change is committed with the round (inside the task's paths). For work developers are not allowed to do, such as refreshing a lockfile (`npm install --package-lock-only`). The developer is told they run; a failing one stops the task with its output.
+- Data factory: the Review tab has a **See report** button that opens the open run's report, and Datasets shows "Showing X of N cases" with a **Show more cases** button (100 more each time) so every case of a version can be read.
+- Data factory: a new **Data rules** tab shows what the sensitive-data check looks for, turns default rules on and off, adds own word lists and patterns, and tries the rules on a sample text. The check screen links to it.
 - Data factory: a project owns its data rules on the server: built-in rules can be turned off, and any number of named word lists and own patterns (each with a label such as `CLIENT_1`) are used by the check and the approval. A pattern that takes too long stops the check or approval with a message instead of being skipped. A try-out route shows what the rules do to one text. The pages for it come later.
 - Data factory: the sensitive-data check also finds card numbers (Luhn check), Finnish business IDs, GitHub `ghu_`/`ghs_`/`ghr_` tokens, AWS `ASIA` keys, Google API keys and passwords in escaped JSON. After `token`, `secret` or `api_key`, plain words such as `required` are no longer replaced. Each built-in rule has an id so it can be turned off.
 - Usage: a "Kind of work" filter (all work, coding tasks, planning and chat, Data factory runs, judging, or both) applies to the totals, charts, daily log and CSV, so you can see what Data factory runs or coding tasks cost. The "Agent calls" tile is now "Calls".
@@ -17,6 +19,7 @@
 - Data factory: on the Datasets tab, "Check for sensitive data" opens a review with the findings, a before and after preview, your own names and terms, and Approve (with an optional deletion of the original). Unapproved versions are marked "Not approved" and cannot be picked for a run.
 
 ### Fixed
+- Claude Code agents no longer use a repository's own settings, hooks, skills or `.mcp.json`; its `CLAUDE.md` is passed as text (at most 20 000 characters).
 - Tabs no longer point screen readers at panels that do not exist.
 - Lint: the tab-order rule keeps its expression-value allowance, so `npm run lint` passes again on the Task panel.
 - Data factory: the scrollable text boxes in reports and comparisons can be reached with the keyboard.

@@ -28,7 +28,7 @@ Node >= 22.13 (uses the built-in `node:sqlite`). The UI is shadcn/ui on Tailwind
 | Routes (settings, secrets, providers, agents, projects, chats, tasks, approvals, events) | `server/src/routes.ts` |
 | Schema: append-only `MIGRATIONS` array | `server/src/db.ts` |
 | Planner, task pipeline (worktree, build, commit, checks, review rounds, PR, merge), approvals | `server/src/orchestrator/orchestrator.ts`, `git.ts`, `prompts.ts`, `shell.ts` |
-| Engines: Claude CLI, built-in API loop, demo | `server/src/engines/` |
+| Engines: Claude CLI, built-in API loop, demo | `server/src/engines/` (Claude CLI runs with `--setting-sources user --strict-mcp-config`, never `--bare`; `projectNotes.ts` passes the project's `CLAUDE.md` as text, 20 000 characters at most) |
 | Providers (Anthropic, OpenAI-compatible, Ollama, Claude CLI), capabilities | `server/src/providers/` |
 | Teams: who plans, builds, reviews (`pickAgent`, `teamAgents`, architect and security slots) | `server/src/teams.ts` |
 | Agent gallery: ready-made agent templates | `server/src/gallery.ts` |
@@ -41,7 +41,7 @@ Node >= 22.13 (uses the built-in `node:sqlite`). The UI is shadcn/ui on Tailwind
 | Attachment Markdown copies, paging, `read_attachment` | `server/src/attachmentMarkdown.ts`, `server/src/attachments.ts` |
 | UI pages | `web/src/pages/` (Documents, Scrum, Teams, Agents, Chat, Settings, ...) |
 | Chat drafts (unsent text and attachments, per chat) | `web/src/lib/chatDraft.ts` |
-| Data factory (datasets, runs, judge, review, reports) | `server/src/dataFactory/`, `web/src/pages/dataFactory/` (tabs in `sections.ts`) |
+| Data factory (datasets, runs, judge, review, reports) | `server/src/dataFactory/`, `web/src/pages/dataFactory/` (tabs in `sections.ts`; Data rules tab: `RulesPanel.tsx`, `RuleDialog.tsx`, `TryRules.tsx`, pure helpers in `rules.ts`; routes in `server/src/dataFactory/dataRuleRoutes.ts`) |
 | Documents (wiki: General guides, project sections, task pages) | `server/src/documents.ts`, `web/src/pages/DocumentsPage.tsx` (General pages only; a project page address redirects), `web/src/pages/ProjectWikiPage.tsx` (`#/wiki/<project>?doc=<id>`, sidebar item unless `project_wiki` is 0), shared view, dialog and pure helpers in `web/src/components/documents/` |
 
 ## How the pieces fit

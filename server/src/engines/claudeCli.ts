@@ -2,6 +2,7 @@ import type { Engine, EngineRequest, EngineResult, TranscriptEntry } from "./typ
 import { parseAllowedTools, DEFAULT_WORKER_TOOLS, READ_ONLY_TOOLS } from "./types.ts";
 import { runProgram, tail } from "../orchestrator/shell.ts";
 import { dirname } from "node:path";
+import { projectNotes } from "./projectNotes.ts";
 import { IMAGE_NOTE_LINE, UNSENT_REPLY, type PromptAttachments } from "../attachments.ts";
 
 /** The "# Attached by the user" block. The CLI reads files itself, so sent files are paths and skipped files are named with the reason. */
@@ -63,7 +64,8 @@ export class ClaudeCliEngine implements Engine {
       : READ_ONLY_TOOLS;
     parseAllowedTools(allowed); // validates the list shape
 
-    let prompt = `${req.system}\n\n${req.prompt}`;
+    // The CLI runs with `--setting-sources user`, so it does not read the project's CLAUDE.md; pass it as text.
+    let prompt = `${req.system}${projectNotes(req.cwd)}\n\n${req.prompt}`;
     const files = req.attachments?.paths ?? [];
     prompt += claudeAttachmentPrompt(req.attachments);
     if (req.output) {
@@ -75,7 +77,9 @@ export class ClaudeCliEngine implements Engine {
 
     const args = ["-p", "--model", req.provider.model || "sonnet", "--max-turns", String(req.agent.max_turns || 60),
       "--output-format", "stream-json", "--verbose", "--permission-mode", write ? "acceptEdits" : "default",
-      "--allowedTools", allowed.join(",")];
+      "--allowedTools", allowed.join(","),
+      // Ignore the repository's .claude settings (hooks, env, helpers, skills) and its .mcp.json servers. Not --bare: it skips the user's sign-in.
+      "--setting-sources", "user", "--strict-mcp-config"];
     // Attachments live outside the worktree; let Claude Code read their folder.
     const dirs = [...new Set(files.map((f) => dirname(f)))];
     for (const d of dirs) args.push("--add-dir", d);
