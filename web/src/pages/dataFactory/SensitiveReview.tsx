@@ -177,6 +177,10 @@ export function SensitiveReview({ projectId, versionId, versionNumber, onBack, o
       <Card className="min-w-0">
         <CardHeader><CardTitle>Your names and terms</CardTitle></CardHeader>
         <CardContent className="flex flex-col gap-3 text-sm">
+          <p>
+            <a className="underline underline-offset-4" href={`#/data-factory/${projectId}?tab=rules`}>All data rules</a>
+            <span className="text-muted-foreground"> turn rules on or off and add word lists and patterns. A new check uses them.</span>
+          </p>
           <div className="grid gap-3 md:grid-cols-2">
             <Field label="Names of people (one per line)"><Textarea rows={4} value={people} onChange={(e) => setPeople(e.target.value)} /></Field>
             <Field label="Other terms (one per line)"><Textarea rows={4} value={terms} onChange={(e) => setTerms(e.target.value)} /></Field>
