@@ -18,6 +18,7 @@
 - Data factory: on the Datasets tab, "Check for sensitive data" opens a review with the findings, a before and after preview, your own names and terms, and Approve (with an optional deletion of the original). Unapproved versions are marked "Not approved" and cannot be picked for a run.
 
 ### Fixed
+- Claude Code agents no longer use a repository's own settings, hooks, skills or `.mcp.json`; its `CLAUDE.md` is passed as text (at most 20 000 characters).
 - Tabs no longer point screen readers at panels that do not exist.
 - Lint: the tab-order rule keeps its expression-value allowance, so `npm run lint` passes again on the Task panel.
 - Data factory: the scrollable text boxes in reports and comparisons can be reached with the keyboard.
