@@ -3,16 +3,16 @@ import { Plus } from "lucide-react";
 import { del, put, useLoad } from "../../api.ts";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
+import { RuleDetail } from "./RuleDetail.tsx";
 import { RuleDialog, type RuleTarget, type Terms } from "./RuleDialog.tsx";
 import { TryRules } from "./TryRules.tsx";
-import { groupBuiltins, needsOffConfirm, offBody, type Builtin, type DataRules, type OwnRule } from "./rules.ts";
+import { keepSelection, needsOffConfirm, offBody, ruleKeys, ruleSections, selectionAfterDelete, type Builtin, type DataRules, type OwnRule, type RuleItem } from "./rules.ts";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const row = "flex flex-wrap items-start justify-between gap-3 border-b py-3 last:border-b-0";
 
-/** What the sensitive-data check looks for in one project: default rules, own word lists and patterns, and a try-out. */
+/** What the sensitive-data check looks for in one project: a list of rules, the selected rule and a box to test it. */
 export function RulesPanel({ projectId }: { projectId: number }) {
   const rules = useLoad<DataRules>(`/api/projects/${projectId}/data-rules`);
   const terms = useLoad<Terms>(`/api/projects/${projectId}/sensitive-terms`);
@@ -20,6 +20,7 @@ export function RulesPanel({ projectId }: { projectId: number }) {
   const [dialog, setDialog] = useState<RuleTarget | null>(null);
   const [offAsk, setOffAsk] = useState<Builtin | null>(null);
   const [deleting, setDeleting] = useState<OwnRule | null>(null);
+  const [pick, setPick] = useState<string | null>(null);
 
   const data = rules.data;
   const reload = () => { rules.reload(); terms.reload(); };
@@ -42,76 +43,71 @@ export function RulesPanel({ projectId }: { projectId: number }) {
   if (rules.error) return <div className="p-6"><p role="alert" className="text-sm text-destructive">{rules.error}</p></div>;
   if (!data) return null;
 
-  const lists = data.rules.filter((r) => r.kind === "list");
-  const patterns = data.rules.filter((r) => r.kind === "pattern");
-  const count = (n: number | undefined) => `${n ?? 0} ${n === 1 ? "entry" : "entries"}`;
+  const sections = ruleSections(data);
+  const keys = ruleKeys(sections);
+  const selected = keepSelection(keys, pick);
+  const item = sections.flatMap((s) => s.items).find((i) => i.key === selected) ?? null;
+  const toggle = (i: RuleItem, on: boolean) => {
+    if (i.own) void toggleOwn(i.own, on);
+    else if (i.builtin) toggleBuiltin(i.builtin, on);
+    else void setOff(i.key, on);
+  };
+  const entries = !item || item.kind !== "list" ? undefined : item.own ? item.own.body.split("\n") : terms.data?.[item.fixedList ?? "people"];
+  const edit = (i: RuleItem) => {
+    if (i.own) setDialog({ type: "own", rule: i.own });
+    else if (i.fixedList && terms.data) setDialog({ type: "terms", which: i.fixedList, terms: terms.data });
+  };
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-auto p-6">
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    <>
+    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[minmax(16rem,25%)_minmax(0,1fr)] lg:grid-rows-1">
+      <nav aria-label="Rules" className="max-h-64 min-h-0 overflow-auto border-b lg:max-h-none lg:border-r lg:border-b-0">
+        {sections.map((sec) => (
+          <section key={sec.heading} aria-label={sec.heading}>
+            <h3 className="border-b bg-muted/40 px-4 py-2 text-xs font-medium text-muted-foreground">{sec.heading}</h3>
+            <ul>
+              {sec.items.map((i) => (
+                <li key={i.key} className={cn("flex items-center gap-2 border-b pr-4 hover:bg-muted", i.key === selected && "bg-accent")}>
+                  <button
+                    type="button"
+                    aria-current={i.key === selected ? "true" : undefined}
+                    onClick={() => setPick(i.key)}
+                    className="flex min-w-0 flex-1 flex-col gap-0.5 px-4 py-2 text-left"
+                  >
+                    <span className="truncate text-sm font-medium">{i.name}</span>
+                    {!i.on && <span className="text-xs text-muted-foreground">Off</span>}
+                  </button>
+                  <Switch checked={i.on} aria-label={`${i.name}: on for this project`} onCheckedChange={(on) => toggle(i, on)} />
+                </li>
+              ))}
+            </ul>
+            {sec.add && (
+              <div className="border-b px-4 py-2">
+                <Button size="sm" variant="outline" onClick={() => setDialog({ type: "new", kind: sec.add === "list" ? "list" : "pattern" })}>
+                  <Plus /> {sec.add === "list" ? "Add word list" : "Add pattern"}
+                </Button>
+              </div>
+            )}
+          </section>
+        ))}
+      </nav>
 
-      <Card className="min-w-0 shrink-0">
-        <CardHeader><CardTitle>Default rules</CardTitle></CardHeader>
-        <CardContent className="flex flex-col gap-4 text-sm">
-          {groupBuiltins(data.builtins).map((g) => (
-            <section key={g.group} aria-label={g.group}>
-              <h3 className="font-medium">{g.group}</h3>
-              <ul>
-                {g.rules.map((r) => (
-                  <li key={r.id} className={row}>
-                    <div className="flex min-w-0 flex-1 flex-col gap-1">
-                      <span className="font-medium">{r.name}</span>
-                      <span className="text-muted-foreground">{r.description}</span>
-                      <span className="text-xs text-muted-foreground">Becomes <code>{r.placeholder}</code></span>
-                      <pre className="max-w-full overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-2 text-xs">{r.example}</pre>
-                    </div>
-                    <Switch checked={r.enabled} aria-label={`${r.name}: ${r.enabled ? "on" : "off"}`} onCheckedChange={(on) => toggleBuiltin(r, on)} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </CardContent>
-      </Card>
-
-      <Card className="min-w-0 shrink-0">
-        <CardHeader><CardTitle>Your word lists</CardTitle></CardHeader>
-        <CardContent className="flex flex-col gap-3 text-sm">
-          <ul>
-            {([["people", "Names of people", "Person_n"], ["terms", "Other terms", "Term_n"]] as const).map(([id, label, placeholder]) => (
-              <li key={id} className={row}>
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="font-medium">{label}</span>
-                  <span className="text-xs text-muted-foreground">{count(terms.data?.[id].length)}, becomes <code>{placeholder}</code></span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <Button size="sm" variant="outline" disabled={!terms.data} aria-label={`Edit ${label}`}
-                    onClick={() => terms.data && setDialog({ type: "terms", which: id, terms: terms.data })}>Edit</Button>
-                  <Switch checked={data.lists[id].enabled} aria-label={`${label}: ${data.lists[id].enabled ? "on" : "off"}`} onCheckedChange={(on) => void setOff(id, on)} />
-                </div>
-              </li>
-            ))}
-            {lists.map((r) => <OwnRow key={r.id} rule={r} onEdit={() => setDialog({ type: "own", rule: r })} onDelete={() => setDeleting(r)} onToggle={(on) => void toggleOwn(r, on)} />)}
-          </ul>
-          <div><Button size="sm" variant="outline" onClick={() => setDialog({ type: "new", kind: "list" })}><Plus /> Add word list</Button></div>
-        </CardContent>
-      </Card>
-
-      <Card className="min-w-0 shrink-0">
-        <CardHeader><CardTitle>Your patterns</CardTitle></CardHeader>
-        <CardContent className="flex flex-col gap-3 text-sm">
-          {patterns.length === 0 && <p className="text-muted-foreground">No own patterns yet.</p>}
-          <ul>
-            {patterns.map((r) => <OwnRow key={r.id} rule={r} onEdit={() => setDialog({ type: "own", rule: r })} onDelete={() => setDeleting(r)} onToggle={(on) => void toggleOwn(r, on)} />)}
-          </ul>
-          <div><Button size="sm" variant="outline" onClick={() => setDialog({ type: "new", kind: "pattern" })}><Plus /> Add pattern</Button></div>
-        </CardContent>
-      </Card>
-
-      <TryRules projectId={projectId} rulesKey={JSON.stringify([data, terms.data])} />
+      <div className="flex min-h-0 min-w-0 flex-col gap-6 overflow-auto p-6">
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {item && (
+          <RuleDetail item={item} entries={entries} onToggle={(on) => toggle(item, on)} onEdit={() => edit(item)} onDelete={() => item.own && setDeleting(item.own)} />
+        )}
+        <TryRules projectId={projectId} selected={selected} rulesKey={JSON.stringify([data, terms.data])} />
+      </div>
+    </div>
 
       {dialog && (
-        <RuleDialog projectId={projectId} target={dialog} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); setError(null); reload(); }} />
+        <RuleDialog
+          projectId={projectId}
+          target={dialog}
+          onClose={() => setDialog(null)}
+          onSaved={(savedId) => { setDialog(null); setError(null); if (savedId !== undefined) setPick(`rule:${savedId}`); reload(); }}
+        />
       )}
 
       <AlertDialog open={offAsk !== null} onOpenChange={(open) => { if (!open) setOffAsk(null); }}>
@@ -137,30 +133,19 @@ export function RulesPanel({ projectId }: { projectId: number }) {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => { const r = deleting; setDeleting(null); if (r) void act(() => del(`/api/data-rules/${r.id}`)); }}>Delete</AlertDialogAction>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                const r = deleting;
+                setDeleting(null);
+                if (!r) return;
+                setPick(selectionAfterDelete(keys, `rule:${r.id}`));
+                void act(() => del(`/api/data-rules/${r.id}`));
+              }}
+            >Delete</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
-  );
-}
-
-function OwnRow({ rule, onEdit, onDelete, onToggle }: { rule: OwnRule; onEdit: () => void; onDelete: () => void; onToggle: (on: boolean) => void }) {
-  const on = rule.enabled === 1;
-  const detail = rule.kind === "list"
-    ? `${rule.body.split("\n").length} entries`
-    : `Pattern, ${rule.ignore_case ? "ignores case" : "case matters"}`;
-  return (
-    <li className={row}>
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="font-medium">{rule.name}</span>
-        <span className="text-xs text-muted-foreground">{detail}, becomes <code>{rule.label}_n</code></span>
-      </div>
-      <div className="flex items-center gap-3">
-        <Button size="sm" variant="outline" aria-label={`Edit ${rule.name}`} onClick={onEdit}>Edit</Button>
-        <Button size="sm" variant="outline" aria-label={`Delete ${rule.name}`} onClick={onDelete}>Delete</Button>
-        <Switch checked={on} aria-label={`${rule.name}: ${on ? "on" : "off"}`} onCheckedChange={onToggle} />
-      </div>
-    </li>
+    </>
   );
 }

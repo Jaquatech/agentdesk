@@ -23,6 +23,55 @@ export function groupBuiltins(builtins: Builtin[]): { group: string; rules: Buil
   return out;
 }
 
+export type RuleKind = "default" | "list" | "pattern";
+/** One row of the rules list. `key` is also the `only` value of the test route. */
+export type RuleItem = {
+  key: string; name: string; kind: RuleKind; on: boolean;
+  builtin?: Builtin; own?: OwnRule; fixedList?: "people" | "terms";
+};
+export type RuleSection = { heading: string; add?: "list" | "pattern"; items: RuleItem[] };
+
+export const FIXED_LISTS = [["people", "Names of people", "Person_n"], ["terms", "Other terms", "Term_n"]] as const;
+
+/** The rows of the list in screen order: default groups (server order), own word lists, own patterns. */
+export function ruleSections(data: DataRules): RuleSection[] {
+  const defaults = groupBuiltins(data.builtins).map((g): RuleSection => ({
+    heading: g.group,
+    items: g.rules.map((r) => ({ key: r.id, name: r.name, kind: "default", on: r.enabled, builtin: r })),
+  }));
+  const own = (kind: "list" | "pattern") => data.rules.filter((r) => r.kind === kind)
+    .map((r): RuleItem => ({ key: `rule:${r.id}`, name: r.name, kind, on: r.enabled === 1, own: r }));
+  return [
+    ...defaults,
+    {
+      heading: "Your word lists", add: "list",
+      items: [
+        ...FIXED_LISTS.map(([id, name]): RuleItem => ({ key: id, name, kind: "list", on: data.lists[id].enabled, fixedList: id })),
+        ...own("list"),
+      ],
+    },
+    { heading: "Your patterns", add: "pattern", items: own("pattern") },
+  ];
+}
+
+/** Keys of all rows in screen order. */
+export const ruleKeys = (sections: RuleSection[]) => sections.flatMap((s) => s.items.map((i) => i.key));
+
+/** The selected key when it still exists, otherwise the first rule. */
+export const keepSelection = (keys: string[], selected: string | null) => (selected !== null && keys.includes(selected) ? selected : keys[0] ?? null);
+
+/** The rule to select after `deleted` is removed: the next one in the list, else the one before it. */
+export function selectionAfterDelete(keys: string[], deleted: string): string | null {
+  const rest = keys.filter((k) => k !== deleted);
+  const at = keys.indexOf(deleted);
+  return rest[Math.min(Math.max(at, 0), rest.length - 1)] ?? null;
+}
+
+/** The body of `POST .../data-rules/test`: `only` is sent for the selected rule, not when all enabled rules are tested. */
+export function testBody(text: string, selected: string | null, all: boolean): { text: string; only?: string } {
+  return all || selected === null ? { text } : { text, only: selected };
+}
+
 /** Ids of everything that is switched off now: built-in rules and the two word lists. */
 export function offIds(data: DataRules): string[] {
   return [
