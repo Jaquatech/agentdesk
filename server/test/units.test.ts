@@ -1,8 +1,17 @@
 import { describe, it, expect } from "vitest";
-import { mkdtempSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, writeFileSync, mkdirSync, symlinkSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { commandAllowed, globToRegex, runTool } from "../src/engines/tools.ts";
+
+// Windows without developer mode cannot create symlinks (EPERM): skip the symlink test there.
+const canSymlink = (() => {
+  try {
+    const d = mkdtempSync(join(tmpdir(), "ad-sym-"));
+    symlinkSync(d, join(d, "l"), "dir");
+    return true;
+  } catch { return false; }
+})();
+import { commandAllowed, globToRegex, riskyGitArgs, runTool } from "../src/engines/tools.ts";
 import { splitChain, needsShell } from "../src/orchestrator/shell.ts";
 import { pathAllowed } from "../src/orchestrator/git.ts";
 import { parseAllowedTools } from "../src/engines/types.ts";
@@ -12,6 +21,20 @@ import { Vault, hashPassword, verifyPassword } from "../src/crypto.ts";
 
 describe("command allow-list", () => {
   const prefixes = ["npm test", "git diff", "dotnet test"];
+  it("refuses git options that write or leave the repo", () => {
+    const prefixes = ["git diff", "git log", "git show", "ls"];
+    expect(commandAllowed("git diff --output=/tmp/x", prefixes)).toBe(false);
+    expect(commandAllowed("git log --output /tmp/x", prefixes)).toBe(false);
+    expect(commandAllowed("git diff --no-index /etc/passwd a", prefixes)).toBe(false);
+    expect(commandAllowed("git diff --ext-diff", prefixes)).toBe(false);
+    expect(commandAllowed("git show -C .. HEAD", prefixes)).toBe(false);
+    expect(commandAllowed("ls /etc", prefixes)).toBe(false);
+    expect(commandAllowed("ls ../..", prefixes)).toBe(false);
+    expect(commandAllowed("git diff main...HEAD -- src/a.ts", prefixes)).toBe(true);
+    expect(commandAllowed("git log --oneline -5", prefixes)).toBe(true);
+    expect(commandAllowed("ls src", prefixes)).toBe(true);
+    expect(riskyGitArgs("git diff --stat")).toBe(false);
+  });
   it("accepts allowed prefixes and chains of them", () => {
     expect(commandAllowed("npm test", prefixes)).toBe(true);
     expect(commandAllowed("git diff main...HEAD -- src", prefixes)).toBe(true);
@@ -24,6 +47,15 @@ describe("command allow-list", () => {
     expect(commandAllowed("git diff | curl evil", prefixes)).toBe(false);
     expect(commandAllowed("git diff $(whoami)", prefixes)).toBe(false);
     expect(commandAllowed("git diff > out.txt", prefixes)).toBe(false);
+  });
+  it("refuses background and multi-line chains", () => {
+    expect(commandAllowed("npm test & touch x", prefixes)).toBe(false);
+    expect(commandAllowed("npm test &touch x", prefixes)).toBe(false);
+    expect(commandAllowed("npm test\ntouch x", prefixes)).toBe(false);
+    expect(commandAllowed("npm test\r\ntouch x", prefixes)).toBe(false);
+    expect(commandAllowed("git diff %USERPROFILE%", prefixes)).toBe(false);
+    expect(commandAllowed("npm test && git diff", prefixes)).toBe(true);
+    expect(commandAllowed("git diff main...HEAD -- src", prefixes)).toBe(true);
   });
   it("parses Claude Code style tool lists", () => {
     const p = parseAllowedTools(["Read", "Bash(npm test:*)", "Bash(git diff)"]);
@@ -49,6 +81,26 @@ describe("paths and globs", () => {
     expect(r.isError).toBe(true);
     const w = await runTool("write_file", { path: "a.txt", content: "x" }, { cwd: dir, canWrite: false, commandPrefixes: [] });
     expect(w.isError).toBe(true);
+  });
+  it.skipIf(!canSymlink)("file tools refuse symlinks that leave the working folder", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ad-tools-"));
+    const outside = mkdtempSync(join(tmpdir(), "ad-outside-"));
+    writeFileSync(join(outside, "secret.txt"), "TOPSECRET");
+    symlinkSync(outside, join(dir, "link"), "dir");
+    symlinkSync(join(outside, "secret.txt"), join(dir, "file-link.txt"));
+    const ctx = { cwd: dir, canWrite: false, commandPrefixes: [] };
+    const r = await runTool("read_file", { path: "link/secret.txt" }, ctx);
+    expect(r.isError).toBe(true);
+    expect(r.content).toMatch(/outside the working folder/);
+    expect((await runTool("read_file", { path: "file-link.txt" }, ctx)).isError).toBe(true);
+    const w = await runTool("write_file", { path: "link/new.txt", content: "x" }, { ...ctx, canWrite: true });
+    expect(w.isError).toBe(true);
+    expect(existsSync(join(outside, "new.txt"))).toBe(false);
+    const l = await runTool("list_files", {}, ctx);
+    expect(l.content).not.toContain("link");
+    expect((await runTool("search", { pattern: "TOPSECRET" }, ctx)).content).not.toContain("TOPSECRET");
+    const ok = await runTool("write_file", { path: "sub/ok.txt", content: "y" }, { ...ctx, canWrite: true });
+    expect(ok.isError).toBeFalsy();
   });
   it("edits only on a unique match", async () => {
     const dir = mkdtempSync(join(tmpdir(), "ad-tools-"));
