@@ -22,9 +22,12 @@ const runName = (r: { id: number; name: string }) => r.name || `Run ${r.id}`;
 const EMPTY = "Reports need a finished run. Run a test on the Runs tab.";
 
 /** Reports of one project: ended runs as a narrow list, the report of the chosen run in the wide view. */
-export function ReportsPanel({ projectId }: { projectId: number }) {
+export function ReportsPanel({ projectId, run }: { projectId: number; run?: number }) {
   const runs = useLoad<RunRow[]>(`/api/projects/${projectId}/runs`);
-  const [sel, setSel] = useState<number | null>(null);
+  const [sel, setSel] = useState<number | null>(run ?? null);
+  // A new run in the address selects that run; clicking another run in the list still works.
+  const [seenRun, setSeenRun] = useState(run);
+  if (seenRun !== run) { setSeenRun(run); if (run !== undefined) setSel(run); }
   const ended = (runs.data ?? []).filter((r) => hasEnded(r.status));
   const open = ended.find((r) => r.id === sel) ?? null;
   const entry = "flex w-full min-w-0 flex-col gap-0.5 px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset";
