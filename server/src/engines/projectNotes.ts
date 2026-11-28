@@ -36,7 +36,7 @@ export function projectNotes(cwd: string, limit = PROJECT_NOTES_LIMIT): string {
       const rel = relative(root, real);
       if (!rel || rel.startsWith("..") || isAbsolute(rel)) continue;
       if (!statSync(real).isFile()) continue;
-      text = readHead(real, limit + 1).replace(/^﻿/, "").trim();
+      text = readHead(real, limit + 1).replace(/^\uFEFF/, "").trim();
     } catch { continue; }
     if (!text) continue;
     if (left <= 0) { cut = true; break; }
