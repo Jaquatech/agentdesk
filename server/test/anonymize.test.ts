@@ -103,4 +103,14 @@ describe("anonymizeCases", () => {
     expect(second.counts).toEqual({});
     expect(scanCases(first.cases, terms)).toEqual([]);
   });
+
+  it("uses Card and BusinessID placeholders, never finds them again, and honours off", () => {
+    const cases = [mk({ id: "c1", input: "card 4111 1111 1111 1111, firm 1234567-1" })];
+    const first = anonymizeCases(cases, terms);
+    expect(first.cases[0].input).toBe("card Card_1, firm BusinessID_1");
+    expect(scanCases(first.cases, terms)).toEqual([]);
+    const off = new Set(["card"]);
+    expect(scanCases(cases, terms, { off }).map((f) => f.kind)).toEqual(["business_id"]);
+    expect(anonymizeCases(cases, terms, { off }).cases[0].input).toBe("card 4111 1111 1111 1111, firm BusinessID_1");
+  });
 });

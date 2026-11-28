@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { changedFields, countsLine, firstApprovedVersion, parseTermLines, requestBody, type CaseView, type Finding } from "./pipeline.ts";
+import { changedFields, countsLine, firstApprovedVersion, kindLabel, parseTermLines, requestBody, type CaseView, type Finding } from "./pipeline.ts";
 
 const finding = (key: string, kind: Finding["kind"]): Finding => ({ key, kind, value: key, placeholder: "X_1", count: 1, caseCount: 1, examples: [] });
 const view = (over: Partial<CaseView>): CaseView => ({ case_key: "a", input: "i", expected: null, tags: [], meta: {}, ...over });
+
+describe("kindLabel", () => {
+  it("names the new kinds", () => {
+    expect(kindLabel("card", 1)).toBe("card number");
+    expect(kindLabel("card", 2)).toBe("card numbers");
+    expect(kindLabel("business_id", 1)).toBe("business ID");
+    expect(kindLabel("business_id", 2)).toBe("business IDs");
+  });
+});
 
 describe("firstApprovedVersion", () => {
   it("takes the first approved one in the list", () => {

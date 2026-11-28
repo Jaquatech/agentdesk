@@ -3,7 +3,7 @@
  * is logged. The matching rules are in sensitive.ts.
  */
 import { createHash } from "node:crypto";
-import { findSensitive, type SensitiveKind, type SensitiveMatch, type SensitiveTerms } from "./sensitive.ts";
+import { findSensitive, type FindOptions, type SensitiveKind, type SensitiveMatch, type SensitiveTerms } from "./sensitive.ts";
 
 export type CaseLike = {
   id: string;
@@ -23,7 +23,12 @@ export type Finding = {
   examples: string[];
 };
 
-export type AnonymizeOptions = { disabledKeys?: Iterable<string>; disabledKinds?: Iterable<SensitiveKind> };
+export type AnonymizeOptions = {
+  disabledKeys?: Iterable<string>;
+  disabledKinds?: Iterable<SensitiveKind>;
+  /** Built-in rule ids (and `people`, `terms`) that find nothing. */
+  off?: ReadonlySet<string>;
+};
 export type AnonymizeResult<C extends CaseLike> = {
   cases: C[];
   changed: number[];
@@ -37,12 +42,14 @@ const PREFIX: Record<SensitiveKind, string> = {
   phone: "Phone",
   personal_id: "ID",
   iban: "IBAN",
+  card: "Card",
+  business_id: "BusinessID",
   ip: "IP",
   host: "Host",
   secret: "Secret",
 };
 
-const PLACEHOLDER_IN_TEXT = /(?<![A-Za-z0-9_])(?:Person|Term|Email|Phone|ID|IBAN|IP|Host|Secret)_\d+(?![A-Za-z0-9_])/g;
+const PLACEHOLDER_IN_TEXT = /(?<![A-Za-z0-9_])(?:Person|Term|Email|Phone|ID|BusinessID|Card|IBAN|IP|Host|Secret)_\d+(?![A-Za-z0-9_])/g;
 const WORD_ONLY = /^[\p{L}\p{M}\p{N}_]+$/u;
 const MAX_EXAMPLES = 3;
 const EXAMPLE_CHARS = 80;
@@ -94,7 +101,7 @@ function normaliser(terms: SensitiveTerms): Normaliser {
       }
       return lower;
     }
-    if (m.kind === "phone" || m.kind === "iban") return lower.replace(/[\s-]/g, "");
+    if (m.kind === "phone" || m.kind === "iban" || m.kind === "card") return lower.replace(/[\s-]/g, "");
     return lower;
   };
 }
@@ -116,7 +123,7 @@ function snippet(text: string, m: SensitiveMatch): string {
 
 type Scan = { findings: Finding[]; byKey: Map<string, Finding> };
 
-function scan(cases: CaseLike[], terms: SensitiveTerms): Scan {
+function scan(cases: CaseLike[], terms: SensitiveTerms, find: FindOptions): Scan {
   const normalise = normaliser(terms);
   const byKey = new Map<string, Finding>();
   const caseSets = new Map<string, Set<number>>();
@@ -124,7 +131,7 @@ function scan(cases: CaseLike[], terms: SensitiveTerms): Scan {
   cases.forEach((c, index) => {
     mapCase(c, (text) => {
       for (const p of text.matchAll(PLACEHOLDER_IN_TEXT)) existing.add(p[0]);
-      for (const m of findSensitive(text, terms)) {
+      for (const m of findSensitive(text, terms, find)) {
         const key = keyOf(m.kind, normalise(m));
         let f = byKey.get(key);
         if (!f) {
@@ -157,8 +164,8 @@ function scan(cases: CaseLike[], terms: SensitiveTerms): Scan {
   return { findings: [...byKey.values()], byKey };
 }
 
-export function scanCases(cases: CaseLike[], terms: SensitiveTerms): Finding[] {
-  return scan(cases, terms).findings;
+export function scanCases(cases: CaseLike[], terms: SensitiveTerms, find: FindOptions = {}): Finding[] {
+  return scan(cases, terms, find).findings;
 }
 
 // ---- replacing ----
@@ -175,7 +182,8 @@ export function anonymizeCases<C extends CaseLike>(
   terms: SensitiveTerms,
   options: AnonymizeOptions = {},
 ): AnonymizeResult<C> {
-  const { byKey } = scan(cases, terms);
+  const find: FindOptions = { off: options.off };
+  const { byKey } = scan(cases, terms, find);
   const normalise = normaliser(terms);
   const disabledKeys = new Set(options.disabledKeys ?? []);
   const disabledKinds = new Set(options.disabledKinds ?? []);
@@ -183,7 +191,7 @@ export function anonymizeCases<C extends CaseLike>(
   const replaceIn = (text: string): string => {
     let out = "";
     let at = 0;
-    for (const m of findSensitive(text, terms)) {
+    for (const m of findSensitive(text, terms, find)) {
       const key = keyOf(m.kind, normalise(m));
       const finding = byKey.get(key);
       if (!finding || disabledKeys.has(key) || disabledKinds.has(m.kind)) continue;
