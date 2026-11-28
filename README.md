@@ -405,7 +405,7 @@ Agents never get a free hand. Every rule below is enforced by the server, not by
 7. **Claude Code CLI agents** get the same allowed list via `--allowedTools`. Headless Claude Code cannot stop to
    ask, so anything outside the list is refused, and each refused call is shown in red in the task's Activity.
    They read your own user settings only (`--setting-sources user`, so your user-level allow rules and hooks still
-   apply). A repository's settings, hooks, skills and `.mcp.json` are ignored (`--strict-mcp-config`). Its `CLAUDE.md`
+   apply). A repository's settings, hooks, skills and `.mcp.json` are ignored, and no MCP server is connected, your own included (`--strict-mcp-config`). Its `CLAUDE.md`
    and `.claude/CLAUDE.md` are passed as text, at most 20 000 characters, with a note that they grant no permissions.
 
 ### What the rules do not cover
