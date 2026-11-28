@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { BUILTIN_RULES, findSensitive, type SensitiveKind, type SensitiveTerms } from "../src/dataFactory/sensitive.ts";
+import { BUILTIN_RULES, findSensitive, type FindKind, type SensitiveTerms } from "../src/dataFactory/sensitive.ts";
 
 const none: SensitiveTerms = { people: [], terms: [] };
-const kinds = (text: string, terms: SensitiveTerms = none): [SensitiveKind, string][] =>
+const kinds = (text: string, terms: SensitiveTerms = none): [FindKind, string][] =>
   findSensitive(text, terms).map((m) => [m.kind, m.value]);
 
 describe("secret", () => {

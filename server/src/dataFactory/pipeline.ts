@@ -7,7 +7,8 @@ import type { DB } from "../db.ts";
 import { sha256 } from "../crypto.ts";
 import { anonymizeCases, scanCases, type CaseLike, type Finding } from "./anonymize.ts";
 import { versionFilePath, writeVersionFile, type DatasetVersion } from "./datasets.ts";
-import { SENSITIVE_KINDS, type SensitiveKind, type SensitiveTerms } from "./sensitive.ts";
+import { loadRules, PatternTimeError } from "./dataRules.ts";
+import { SENSITIVE_KINDS, type FindKind, type SensitiveTerms } from "./sensitive.ts";
 
 export const UNAPPROVED_MESSAGE = "Approve this dataset version on the Datasets tab before running it.";
 
@@ -74,15 +75,19 @@ const view = (c: CaseLike): CaseView => ({ case_key: c.id, input: c.input, expec
 
 // ---- options ----
 
-export type PipelineOptions = { disabledKeys: string[]; disabledKinds: SensitiveKind[] };
+export type PipelineOptions = { disabledKeys: string[]; disabledKinds: FindKind[] };
 
-/** Reads `disabled_keys` and `disabled_kinds` from a body; a string is returned when they are wrong. */
-export function readOptions(b: Record<string, unknown>): PipelineOptions | string {
+/**
+ * Reads `disabled_keys` and `disabled_kinds` from a body; a string is returned when they are wrong. `customKinds` are
+ * the `custom:<label>` kinds of the project's own rules, which may also be named.
+ */
+export function readOptions(b: Record<string, unknown>, customKinds: readonly string[] = []): PipelineOptions | string {
   const keys = b.disabled_keys ?? [];
   const kinds = b.disabled_kinds ?? [];
   if (!Array.isArray(keys) || !keys.every((k) => typeof k === "string")) return "disabled_keys must be a list of text";
-  if (!Array.isArray(kinds) || !kinds.every((k): k is SensitiveKind => (SENSITIVE_KINDS as readonly unknown[]).includes(k))) return "disabled_kinds must be a list of known kinds";
-  return { disabledKeys: keys as string[], disabledKinds: kinds as SensitiveKind[] };
+  const known = (k: unknown): k is FindKind => (SENSITIVE_KINDS as readonly unknown[]).includes(k) || customKinds.includes(k as string);
+  if (!Array.isArray(kinds) || !kinds.every(known)) return "disabled_kinds must be a list of known kinds";
+  return { disabledKeys: keys as string[], disabledKinds: kinds as FindKind[] };
 }
 
 // ---- check ----
@@ -92,16 +97,17 @@ export type CheckResult = {
   changed_cases: number;
   finding_count: number;
   findings: Finding[];
-  counts: Partial<Record<SensitiveKind, number>>;
+  counts: Partial<Record<FindKind, number>>;
   preview: { case_key: string; before: CaseView; after: CaseView }[];
 };
 
-/** What approval would replace. Changes nothing. */
+/** What approval would replace. Changes nothing. Throws PatternTimeError when an own pattern is too slow. */
 export function checkVersion(db: DB, version: VersionRow, options: PipelineOptions, offset: number): CheckResult {
   const cases = loadCases(db, version.id);
   const terms = readTerms(db, version.project_id);
-  const findings = scanCases(cases, terms);
-  const result = anonymizeCases(cases, terms, { disabledKeys: options.disabledKeys, disabledKinds: options.disabledKinds });
+  const { off, custom } = loadRules(db, version.project_id);
+  const findings = scanCases(cases, terms, { off, custom });
+  const result = anonymizeCases(cases, terms, { disabledKeys: options.disabledKeys, disabledKinds: options.disabledKinds, off, custom });
   const preview = result.changed.slice(offset, offset + PREVIEW_CASES).map((i) => ({
     case_key: cases[i].id,
     before: view(cases[i]),
@@ -176,7 +182,15 @@ export function approveVersion(
 ): ApproveResult {
   if (version.approved_at) return { ok: false, status: 409, error: "This version is already approved." };
   const cases = loadCases(db, version.id);
-  const result = anonymizeCases(cases, readTerms(db, version.project_id), { disabledKeys: options.disabledKeys, disabledKinds: options.disabledKinds });
+  const { off, custom } = loadRules(db, version.project_id);
+  let result;
+  try {
+    result = anonymizeCases(cases, readTerms(db, version.project_id), { disabledKeys: options.disabledKeys, disabledKinds: options.disabledKinds, off, custom });
+  } catch (e) {
+    // Fail closed: nothing is approved or written when a pattern cannot finish.
+    if (e instanceof PatternTimeError) return { ok: false, status: 400, error: e.message };
+    throw e;
+  }
 
   if (result.changed.length === 0) {
     db.prepare("UPDATE eval_dataset_versions SET approved_at = datetime('now') WHERE id = ?").run(version.id);
