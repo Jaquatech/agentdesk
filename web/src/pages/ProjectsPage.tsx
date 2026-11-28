@@ -28,7 +28,7 @@ export function ProjectsPage({ openNew, onChanged }: { openNew: boolean; onChang
   const [teams, setTeams] = useState<Team[]>([]);
   const [agents, setAgents] = useState<Agent[]>([]);
   const load = () => { get<Agent[]>("/api/agents").then(setAgents); get<Project[]>("/api/projects").then(setProjects); get<Team[]>("/api/teams").then(setTeams); };
-  const blank = (): Partial<Project> => ({ name: "", source: "local", path: "", repo_url: "", base_branch: "main", shell: "auto", setup: "[]", verify: "[]", allowed_paths: "[]", context: "", team_id: null, planner_id: null });
+  const blank = (): Partial<Project> => ({ name: "", source: "local", path: "", repo_url: "", base_branch: "main", shell: "auto", setup: "[]", verify: "[]", after_build: "[]", allowed_paths: "[]", context: "", team_id: null, planner_id: null });
   const [openedFor, setOpenedFor] = useState(false);
   if (openNew !== openedFor) {
     setOpenedFor(openNew);
@@ -63,7 +63,7 @@ export function ProjectsPage({ openNew, onChanged }: { openNew: boolean; onChang
 }
 
 function ProjectForm({ p, teams, agents, onClose, onSaved }: { p: Partial<Project>; teams: Team[]; agents: Agent[]; onClose: () => void; onSaved: () => void }) {
-  const [f, setF] = useState({ ...p, setup: join(p.setup ?? "[]"), verify: join(p.verify ?? "[]"), allowed_paths: join(p.allowed_paths ?? "[]") });
+  const [f, setF] = useState({ ...p, setup: join(p.setup ?? "[]"), verify: join(p.verify ?? "[]"), after_build: join(p.after_build ?? "[]"), allowed_paths: join(p.allowed_paths ?? "[]") });
   const [picker, setPicker] = useState(false);
   const [checkResult, setCheckResult] = useState<{ exists: boolean; git: boolean } | null>(null);
   const check = f.path ? checkResult : null;
@@ -182,6 +182,9 @@ function ProjectForm({ p, teams, agents, onClose, onSaved }: { p: Partial<Projec
               ))}
             </div>
           )}
+        </Field>
+        <Field label="After-build commands (after each build round)" hint="Run by AgentDesk before the commit; what they change is committed too (must be inside the task's paths). E.g. a lockfile developers cannot write.">
+          <Textarea className="font-mono text-xs" rows={3} value={f.after_build} onChange={(e) => set("after_build", e.target.value)} placeholder="npm install --package-lock-only --ignore-scripts --no-audit --no-fund" />
         </Field>
       </div>
       <Field label="Env file for checks (optional)" hint="A file in the project folder with the settings the verify commands need, such as .env.demo. It is copied into the task's worktree under the name in the copy-as box (default .env) only while they run, then removed (a file already there is restored), and agents never see it. Prefer test values over real secrets: when a check fails, its output goes back to the developer.">

@@ -590,6 +590,10 @@ const MIGRATIONS: string[] = [
   CREATE INDEX idx_eval_data_rules_project ON eval_data_rules(project_id);
   ALTER TABLE projects ADD COLUMN data_rules_off TEXT NOT NULL DEFAULT '';
   `,
+  // Commands AgentDesk runs after each build round, before the commit (e.g. refresh a lockfile developers cannot write).
+  `
+  ALTER TABLE projects ADD COLUMN after_build TEXT NOT NULL DEFAULT '[]';
+  `,
 ];
 
 export function openDb(file: string): DB {

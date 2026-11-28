@@ -136,6 +136,8 @@ export const REVIEW_TOOL: ToolDef = {
 
 export function buildWorkerPrompt(o: {
   title: string; spec: string; branch: string; round: number; feedback?: string; paths: string[]; verify: string[];
+  /** Run by the team tool after this round, before the commit (e.g. a lockfile refresh). */
+  afterBuild?: string[];
   /** The project gives its checks an env file that agents do not get: they must not look for or recreate it. */
   envForChecks?: boolean;
 }) {
@@ -152,7 +154,7 @@ ${o.spec}${round}
 - ${o.verify.length ? `After you finish, the team tool runs: ${o.verify.join(" ; ")}. ${o.envForChecks
     ? "These need settings that only the team tool has: do not run them yourself, do not look for .env files and do not create one; a failure about missing settings is not yours to fix."
     : "Run the relevant ones yourself first."}` : "Run the relevant tests yourself."}
-- Do not commit, push or open a PR; leave changes in the working tree.
+${o.afterBuild?.length ? `- When you finish, the team tool runs ${o.afterBuild.join(" ; ")} and commits what it changes (for example a lockfile): you do not need to.\n` : ""}- Do not commit, push or open a PR; leave changes in the working tree.
 - Your final message becomes the PR description: what changed (short bullets), tests run and results, anything left open.
   No diffs, no logs, no secrets. It is also copied onto this task's wiki page.${WORKER_WIKI_BULLET}`;
 }

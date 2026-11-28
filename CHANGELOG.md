@@ -9,6 +9,7 @@
 - Data factory: the sidebar lists a project's 5 newest runs under its Data factory entry, with a View all row. The open run is part of the address (`?tab=runs&run=ID`).
 
 ### Added
+- Projects: "After-build commands" run by AgentDesk after each build round, before the commit, and what they change is committed with the round (inside the task's paths). For work developers are not allowed to do, such as refreshing a lockfile (`npm install --package-lock-only`). The developer is told they run; a failing one stops the task with its output.
 - Data factory: a project owns its data rules on the server: built-in rules can be turned off, and any number of named word lists and own patterns (each with a label such as `CLIENT_1`) are used by the check and the approval. A pattern that takes too long stops the check or approval with a message instead of being skipped. A try-out route shows what the rules do to one text. The pages for it come later.
 - Data factory: the sensitive-data check also finds card numbers (Luhn check), Finnish business IDs, GitHub `ghu_`/`ghs_`/`ghr_` tokens, AWS `ASIA` keys, Google API keys and passwords in escaped JSON. After `token`, `secret` or `api_key`, plain words such as `required` are no longer replaced. Each built-in rule has an id so it can be turned off.
 - Usage: a "Kind of work" filter (all work, coding tasks, planning and chat, Data factory runs, judging, or both) applies to the totals, charts, daily log and CSV, so you can see what Data factory runs or coding tasks cost. The "Agent calls" tile is now "Calls".

@@ -409,6 +409,39 @@ describe("pipeline", () => {
     expect((await call("GET", "/api/tasks?group=nope")).error).toMatch(/Unknown task group/);
   });
 
+  it("runs the project's after-build commands before the commit and commits what they change", async () => {
+    const call = (ctx as any).call;
+    const project = await call("POST", "/api/projects", { name: "afterbuild", source: "local", path: repo, after_build: "echo lock > src/lock.txt" });
+    expect(JSON.parse(ctx.db.prepare("SELECT after_build FROM projects WHERE id = ?").get(project.id).after_build)).toEqual(["echo lock > src/lock.txt"]);
+    const chat = await call("POST", "/api/chats", { project_id: project.id });
+    let workerPrompt = "";
+    script = (req) => {
+      if (req.agent.role === "planner") return ok("p", { reply: "one", tasks: [{ slug: "pkg", title: "Add a package", spec: "x", paths: ["src/"] }] });
+      if (req.agent.role === "reviewer") return ok("r", { verdict: "approve", review: "ok" });
+      workerPrompt = req.prompt;
+      mkdirSync(join(req.cwd, "src"), { recursive: true });
+      writeFileSync(join(req.cwd, "src", "package.json"), "{}");
+      return ok("built");
+    };
+    ctx.orch.start();
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "add a package" });
+    const task = await waitFor(() => ctx.db.prepare("SELECT * FROM tasks WHERE chat_id = ?").get(chat.id) as any);
+    await call("POST", `/api/messages/${task.message_id}/run`);
+    const done = await waitFor(() => { const t = ctx.orch.task(task.id); return t.status === "approved" ? t : undefined; });
+    expect(workerPrompt).toContain("the team tool runs echo lock > src/lock.txt and commits what it changes");
+    const files = execFileSync("git", ["show", "--name-only", "--format=", done.branch], { cwd: repo, encoding: "utf8" }).trim().split("\n");
+    expect(files.sort()).toEqual(["src/lock.txt", "src/package.json"]);
+
+    // A failing after-build command stops the task with its output.
+    await call("PUT", `/api/projects/${project.id}`, { name: "afterbuild", source: "local", path: repo, after_build: "echo broken lockfile >&2; exit 3" });
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "another" });
+    const t2 = await waitFor(() => ctx.db.prepare("SELECT * FROM tasks WHERE chat_id = ? AND id != ?").get(chat.id, task.id) as any);
+    await call("POST", `/api/messages/${t2.message_id}/run`);
+    const failed = await waitFor(() => { const t = ctx.orch.task(t2.id); return t.status === "failed" ? t : undefined; });
+    expect(failed.error).toContain("After-build command failed: echo broken lockfile >&2; exit 3");
+    expect(failed.error).toContain("broken lockfile");
+  });
+
   it("stores attachments, gives them to the planner, and clears the cache", async () => {
     const call = (ctx as any).call;
     const project = await call("POST", "/api/projects", { name: "att", source: "local", path: repo });
