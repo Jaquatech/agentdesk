@@ -9,6 +9,7 @@ import { ModelsPanel } from "./dataFactory/ModelsPanel.tsx";
 import { ReviewPanel } from "./dataFactory/ReviewPanel.tsx";
 import { ReportsPanel } from "./dataFactory/ReportsPanel.tsx";
 import { RunsPanel } from "./dataFactory/RunsPanel.tsx";
+import { RulesPanel } from "./dataFactory/RulesPanel.tsx";
 import { SECTIONS, sectionFromTab, type SectionId } from "./dataFactory/sections.ts";
 
 /** The Data factory of one project: sections as header tabs, each a list and a wide view. */
@@ -32,7 +33,7 @@ export function DataFactoryPage({ projectId, tab, run }: { projectId: number; ta
   const current = sectionFromTab(tab);
   const goTab = (id: SectionId) => { window.location.hash = `#/data-factory/${project.id}?tab=${id}`; };
   const tabs = (
-    <Tabs value={current} onValueChange={(v) => goTab(v as SectionId)} className="ml-auto w-auto">
+    <Tabs value={current} onValueChange={(v) => goTab(v as SectionId)} className="ml-auto w-auto min-w-0 max-w-full overflow-x-auto">
       <TabsList>
         {SECTIONS.map((s) => <TabsTrigger key={s.id} value={s.id}>{s.label}</TabsTrigger>)}
       </TabsList>
@@ -51,6 +52,8 @@ export function DataFactoryPage({ projectId, tab, run }: { projectId: number; ta
         />
       ) : current === "datasets" ? (
         <DatasetsPanel projectId={project.id} pick={pick} onPick={setPick} status={status} onStatusDone={() => setStatus(null)} />
+      ) : current === "rules" ? (
+        <RulesPanel projectId={project.id} />
       ) : current === "models" ? (
         <ModelsPanel projectId={project.id} />
       ) : current === "judge" ? (
