@@ -63,7 +63,7 @@ export function DataFactoryPage({ projectId, tab, run }: { projectId: number; ta
       ) : current === "review" ? (
         <ReviewPanel projectId={project.id} />
       ) : (
-        <ReportsPanel projectId={project.id} />
+        <ReportsPanel projectId={project.id} run={run} />
       )}
     </Page>
   );
