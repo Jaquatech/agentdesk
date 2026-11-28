@@ -18,7 +18,7 @@ async function signIn(page: Page) {
 // "Demo run" but not "Demo run, shorter prompt".
 const DEMO_RUN = /^Demo run(?!,)/;
 const TABS = [
-  ["import", "Import"], ["datasets", "Datasets"], ["models", "Models"], ["judge", "Judge"],
+  ["import", "Import"], ["datasets", "Datasets"], ["rules", "Data rules"], ["models", "Models"], ["judge", "Judge"],
   ["runs", "Runs"], ["review", "Review"], ["reports", "Reports"],
 ] as const;
 
@@ -28,6 +28,7 @@ test("every Data factory tab opens by address and shows its own text", async ({ 
   const shows: Record<string, () => Promise<void>> = {
     import: () => expect(main.getByText("Import a dataset").first()).toBeVisible(),
     datasets: () => expect(main.getByRole("button", { name: /^support-questions/ })).toBeVisible(),
+    rules: () => expect(main.getByText("Default rules", { exact: true })).toBeVisible(),
     models: () => expect(main.getByRole("button", { name: "Add model" }).first()).toBeVisible(),
     judge: () => expect(main.getByText("Scoring guide").first()).toBeVisible(),
     runs: () => expect(main.getByRole("button", { name: DEMO_RUN })).toBeVisible(),
