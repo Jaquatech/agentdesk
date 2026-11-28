@@ -427,6 +427,7 @@ If the user asks to merge finished work, do not write tasks for it: put the slug
 (they then get a Merge button). Approved tasks: ${tasks.filter((t) => t.status === "approved").map((t) => t.slug).join(", ") || "none"}.
 If the user asks to run earlier tasks again, put them in \`retry\` (any chat of this project; set \`worker\` to hand one to another
 developer) instead of writing new tasks. Retryable: ${tasks.filter((t) => RETRYABLE.includes(t.status)).map((t) => t.slug).join(", ") || "none"}.
+When your reply offers the user a next step ("say the word", "shall I…"), put it in \`suggestions\` as a button; usually 0-2.
 Add to \`journal\` only what a later chat must know (a decision, a finding, why something failed); usually nothing.
 ${PLAN_WIKI_LINES.slice(1)}`;
 
@@ -448,13 +449,15 @@ ${PLAN_WIKI_LINES.slice(1)}`;
           const w = r.worker ? this.pickAgent("worker", { teamId, name: r.worker }) : undefined;
           return { id: r.task!.id, worker_id: w && w.name.toLowerCase() === r.worker!.toLowerCase() ? w.id : undefined };
         });
+      const suggestions = normalizeSuggestions(result.output.suggestions);
       const notes = (Array.isArray(result.output.journal) ? result.output.journal : [])
         .map((n: unknown) => String(n).trim().slice(0, 400)).filter(Boolean).slice(0, 3);
       for (const n of notes) {
         this.db.prepare("INSERT INTO project_journal (project_id, chat_id, agent_id, text) VALUES (?, ?, ?, ?)").run(chat.project_id, chatId, planner.id, n);
       }
       const msg = this.postMessage(chatId, "assistant", plan.reply, planner.id,
-        plan.tasks.length || merge.length || retry.length || notes.length ? { ...plan, merge_ids: merge, retry, journal: notes } : undefined);
+        plan.tasks.length || merge.length || retry.length || notes.length || suggestions.length
+          ? { ...plan, merge_ids: merge, retry, journal: notes, ...(suggestions.length ? { suggestions } : {}) } : undefined);
       for (const t of plan.tasks) {
         // A named developer if the planner chose one, otherwise the one with the fewest open tasks.
         const named = t.worker ? this.pickAgent("worker", { teamId, name: t.worker }) : undefined;
@@ -920,6 +923,20 @@ function firstLine(text: string) {
 }
 
 type PlanTask = { slug: string; title: string; spec: string; paths?: string[]; worker?: string };
+
+/** The planner's suggested replies: at most 3, with a short label and a message; duplicates and empty ones dropped. */
+export function normalizeSuggestions(raw: unknown): { label: string; message: string }[] {
+  const out: { label: string; message: string }[] = [];
+  for (const s of Array.isArray(raw) ? raw : []) {
+    if (!s || typeof s !== "object") continue;
+    const message = String((s as { message?: unknown }).message ?? "").trim().slice(0, 500);
+    const label = (String((s as { label?: unknown }).label ?? "").trim() || message).slice(0, 60);
+    if (!message || out.some((o) => o.message === message)) continue;
+    out.push({ label, message });
+    if (out.length === 3) break;
+  }
+  return out;
+}
 
 export function normalizePlan(raw: Record<string, unknown>, existing: string[]): { reply: string; tasks: PlanTask[] } {
   const used = new Set(existing);

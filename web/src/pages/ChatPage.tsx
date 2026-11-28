@@ -339,6 +339,16 @@ function ChatView({ data, agents, planning, setPlanning, openTasks }: {
     } catch (e) { setError((e as Error).message); }
   };
 
+  // A suggested reply sends its message as if typed; offered only on the planner's answer after the user's last message.
+  const sendSuggestion = async (message: string) => {
+    setError("");
+    try {
+      await post(`/api/chats/${chatId}/messages`, { content: message });
+      setPlanning(true);
+    } catch (e) { setError((e as Error).message); }
+  };
+  const lastUserId = Math.max(0, ...data.messages.filter((m) => m.role === "user").map((m) => m.id));
+
   const agent = (id: number | null) => agents.find((a) => a.id === id);
   const planner = agents.find((a) => a.id === data.planner_id) ?? agents.find((a) => a.role === "planner" && a.enabled);
 
@@ -379,6 +389,7 @@ function ChatView({ data, agents, planning, setPlanning, openTasks }: {
                   return <>
                     {plan.merge_ids?.length ? <ActionCard kind="merge" items={plan.merge_ids.map((id) => ({ id }))} agents={agents} /> : null}
                     {plan.retry?.length ? <ActionCard kind="retry" items={plan.retry} agents={agents} /> : null}
+                    {plan.suggestions?.length && m.id > lastUserId && !planning ? <Suggestions items={plan.suggestions} onSend={sendSuggestion} /> : null}
                     {plan.journal?.length ? <div className="flex items-baseline gap-1.5 text-xs text-muted-foreground"><NotebookPen /> Noted for later chats: {plan.journal.join(" · ")}</div> : null}
                   </>;
                 })()}
@@ -460,7 +471,19 @@ function PlanCard({ tasks, agents, messageId, onEdit, openTasks }: {
   );
 }
 
-type PlanExtras = { merge_ids?: number[]; retry?: { id: number; worker_id?: number }[]; journal?: string[] };
+type PlanExtras = { merge_ids?: number[]; retry?: { id: number; worker_id?: number }[]; journal?: string[]; suggestions?: { label: string; message: string }[] };
+
+function Suggestions({ items, onSend }: { items: NonNullable<PlanExtras["suggestions"]>; onSend: (message: string) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Suggested replies">
+      {items.map((s) => (
+        <Button key={s.message} size="sm" variant="outline" title={s.message} onClick={() => onSend(s.message)}>
+          <MessageSquare data-icon="inline-start" /> {s.label}
+        </Button>
+      ))}
+    </div>
+  );
+}
 
 function ActionCard({ kind, items, agents }: { kind: "merge" | "retry"; items: { id: number; worker_id?: number }[]; agents: Agent[] }) {
   const [tasks, setTasks] = useState<Task[]>([]);

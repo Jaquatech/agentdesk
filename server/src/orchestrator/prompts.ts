@@ -109,6 +109,11 @@ export const PLAN_TOOL: ToolDef = {
         description: "earlier tasks (any chat of this project) the user asked to run again; optionally with another developer",
         items: { type: "object", required: ["slug"], properties: { slug: { type: "string" }, worker: { type: "string" } } },
       },
+      suggestions: {
+        type: "array",
+        description: "0-3 replies the user is likely to send next, shown as buttons that send `message` for them",
+        items: { type: "object", required: ["label", "message"], properties: { label: { type: "string", description: "button text, 2-5 words" }, message: { type: "string", description: "the chat message the button sends" } } },
+      },
       journal: {
         type: "array", items: { type: "string" },
         description: "0-3 short notes for later chats in this project: decisions, findings, state (not a summary of this reply)",
