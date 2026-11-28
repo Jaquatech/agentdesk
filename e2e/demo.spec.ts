@@ -92,9 +92,12 @@ test("a chat shows its token total", async ({ page }) => {
 
 test("documents list the release notes and a task page", async ({ page }) => {
   await signIn(page);
-  await page.goto("/#/documents");
+  await page.goto("/#/wiki/1");
   await expect(page.getByText("Sprint 1: Touchdown").first()).toBeVisible();
   await expect(page.getByText("Airlock door chime").first()).toBeVisible();
+  await page.goto("/#/documents");
+  await expect(page.getByRole("main")).toBeVisible();
+  await expect(page.getByText("Airlock door chime")).toHaveCount(0);
 });
 
 test("provider test works in demo mode", async ({ page }) => {
@@ -112,4 +115,31 @@ test("a keyboard user can open a backlog item", async ({ page }) => {
   await item.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByText("As a rover driver").first()).toBeVisible();
+});
+
+test("a dataset version is checked and approved before it can run", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/#/data-factory/1?tab=datasets");
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: /^support-tickets/ }).click();
+  await expect(main.getByText("Not approved").first()).toBeVisible();
+  await main.getByRole("button", { name: "Check for sensitive data" }).click();
+  await expect(main.getByText("Email_1").first()).toBeVisible();
+  await main.getByRole("button", { name: "Approve", exact: true }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog.getByText(/permanently deleted/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Approve and delete" }).click();
+  await expect(main.getByText(/Anonymized from v1/)).toBeVisible();
+  await expect(main.getByText(/^Imported /)).toHaveCount(0);
+});
+
+test("the sidebar lists the latest Data factory runs", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/#/data-factory/1");
+  const sidebar = page.getByRole("list", { name: "Latest runs" });
+  await expect(sidebar.getByRole("link", { name: "View all" })).toBeVisible();
+  await sidebar.getByRole("link", { name: "Demo run", exact: true }).click();
+  await expect(page).toHaveURL(/#\/data-factory\/1\?tab=runs&run=\d+/);
+  await expect(page.getByRole("tab", { name: "Runs" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("main").getByText("Demo run", { exact: true }).first()).toBeVisible();
 });

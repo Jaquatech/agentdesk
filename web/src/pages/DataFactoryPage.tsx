@@ -1,18 +1,19 @@
 import { useEffect, useState } from "react";
 import { get, type Project } from "../api.ts";
 import { Page } from "../components/page.tsx";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DatasetsPanel, type DatasetPick } from "./dataFactory/DatasetsPanel.tsx";
 import { ImportPanel, type ImportStatus } from "./dataFactory/ImportPanel.tsx";
 import { JudgePanel } from "./dataFactory/JudgePanel.tsx";
 import { ModelsPanel } from "./dataFactory/ModelsPanel.tsx";
 import { ReviewPanel } from "./dataFactory/ReviewPanel.tsx";
+import { ReportsPanel } from "./dataFactory/ReportsPanel.tsx";
 import { RunsPanel } from "./dataFactory/RunsPanel.tsx";
+import { RulesPanel } from "./dataFactory/RulesPanel.tsx";
 import { SECTIONS, sectionFromTab, type SectionId } from "./dataFactory/sections.ts";
 
 /** The Data factory of one project: sections as header tabs, each a list and a wide view. */
-export function DataFactoryPage({ projectId, tab }: { projectId: number; tab?: string }) {
+export function DataFactoryPage({ projectId, tab, run }: { projectId: number; tab?: string; run?: number }) {
   // undefined = loading, null = no such project.
   const [project, setProject] = useState<Project | null | undefined>(undefined);
   useEffect(() => {
@@ -30,10 +31,9 @@ export function DataFactoryPage({ projectId, tab }: { projectId: number; tab?: s
   }
 
   const current = sectionFromTab(tab);
-  const section = SECTIONS.find((s) => s.id === current)!;
   const goTab = (id: SectionId) => { window.location.hash = `#/data-factory/${project.id}?tab=${id}`; };
   const tabs = (
-    <Tabs value={current} onValueChange={(v) => goTab(v as SectionId)} className="ml-auto w-auto">
+    <Tabs value={current} onValueChange={(v) => goTab(v as SectionId)} className="ml-auto w-auto min-w-0 max-w-full overflow-x-auto">
       <TabsList>
         {SECTIONS.map((s) => <TabsTrigger key={s.id} value={s.id}>{s.label}</TabsTrigger>)}
       </TabsList>
@@ -52,24 +52,18 @@ export function DataFactoryPage({ projectId, tab }: { projectId: number; tab?: s
         />
       ) : current === "datasets" ? (
         <DatasetsPanel projectId={project.id} pick={pick} onPick={setPick} status={status} onStatusDone={() => setStatus(null)} />
+      ) : current === "rules" ? (
+        <RulesPanel projectId={project.id} />
       ) : current === "models" ? (
         <ModelsPanel projectId={project.id} />
       ) : current === "judge" ? (
         <JudgePanel projectId={project.id} />
       ) : current === "runs" ? (
-        <RunsPanel projectId={project.id} />
+        <RunsPanel projectId={project.id} run={run} />
       ) : current === "review" ? (
         <ReviewPanel projectId={project.id} />
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto p-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>{section.label}</CardTitle>
-              <CardDescription>{section.description}</CardDescription>
-            </CardHeader>
-            <CardContent className="text-sm text-muted-foreground">Not built yet.</CardContent>
-          </Card>
-        </div>
+        <ReportsPanel projectId={project.id} run={run} />
       )}
     </Page>
   );
