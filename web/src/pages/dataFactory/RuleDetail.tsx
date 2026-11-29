@@ -1,13 +1,16 @@
-import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 import { rulePlaceholder, type RuleItem } from "./rules.ts";
 
 const KIND = { default: "Default rule", list: "Word list", pattern: "Pattern" } as const;
 
-/** The selected rule: what it is, its on/off switch, and Edit / Delete where they apply. Data text is shown as text. */
+/** The word that says whether a rule is on: green Enabled or red Disabled. */
+export function RuleState({ on, className }: { on: boolean; className?: string }) {
+  return <span className={cn("text-xs font-medium", on ? "text-success" : "text-destructive", className)}>{on ? "Enabled" : "Disabled"}</span>;
+}
+
+/** The selected rule: what it is, whether it is enabled with a button to change that, and Edit / Delete where they apply. Data text is shown as text. */
 export function RuleDetail({ item, entries, onToggle, onEdit, onDelete }: {
   item: RuleItem;
   /** Entries of a word list, when known. */
@@ -18,18 +21,17 @@ export function RuleDetail({ item, entries, onToggle, onEdit, onDelete }: {
 }) {
   const placeholder = rulePlaceholder(item);
   const count = entries?.length ?? 0;
-  const switchId = useId();
   const canEdit = item.kind !== "default";
   return (
-    <Card className="max-w-2xl" role="region" aria-label="Selected rule">
+    <Card className="shrink-0" role="region" aria-label="Selected rule">
       <CardHeader>
         <CardTitle className="break-words">{item.name}</CardTitle>
         <CardDescription>{KIND[item.kind]}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4 text-sm">
-      <div className="flex items-center gap-2">
-        <Switch id={switchId} checked={item.on} onCheckedChange={onToggle} />
-        <Label htmlFor={switchId}>On for this project</Label>
+      <div className="flex flex-wrap items-center gap-3">
+        <RuleState on={item.on} className="text-sm" />
+        <Button size="sm" variant="outline" onClick={() => onToggle(!item.on)}>{item.on ? "Disable" : "Enable"}</Button>
       </div>
       <p className="text-xs text-muted-foreground">Becomes <code>{placeholder}</code></p>
       {item.builtin && (

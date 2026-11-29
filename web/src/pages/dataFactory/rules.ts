@@ -101,6 +101,31 @@ export function offBody(data: DataRules, id: string, on: boolean): { off: string
   return { off: on ? rest : [...rest, id] };
 }
 
+/** What switching a set of rules on or off needs: one off-list request (default rules and the two lists) and one request per own rule. */
+export type BulkPlan = { off?: string[]; own: { id: number; enabled: boolean }[] };
+
+/** The requests that set `items` to `on`. Only rules whose state changes are sent; the off-list keeps every other rule as it is. */
+export function bulkPlan(data: DataRules, items: RuleItem[], on: boolean): BulkPlan {
+  const changing = items.filter((i) => i.on !== on);
+  const fixed = changing.filter((i) => !i.own);
+  const off = new Set(offIds(data));
+  for (const i of fixed) { if (on) off.delete(i.key); else off.add(i.key); }
+  return {
+    ...(fixed.length > 0 ? { off: [...off] } : {}),
+    own: changing.flatMap((i) => (i.own ? [{ id: i.own.id, enabled: on }] : [])),
+  };
+}
+
+/** The enabled secrets rules that switching `items` off would stop replacing; nothing when switching on. */
+export const secretsToConfirm = (items: RuleItem[], on: boolean): RuleItem[] =>
+  on ? [] : items.filter((i) => i.on && i.builtin !== undefined && needsOffConfirm(i.builtin));
+
+/** The state of the All checkbox: all ticked, none ticked, or some. */
+export function allState(keys: string[], ticked: ReadonlySet<string>): boolean | "indeterminate" {
+  const count = keys.filter((k) => ticked.has(k)).length;
+  return count === 0 ? false : count === keys.length ? true : "indeterminate";
+}
+
 /** Entries of a list from the text box: one per line, trimmed, no empty lines, no duplicates. */
 export const parseListLines = parseTermLines;
 

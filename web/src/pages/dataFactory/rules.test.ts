@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { kindLabel } from "./pipeline.ts";
 import {
-  groupBuiltins, keepSelection, offBody, parseListLines, ruleBody, ruleKeys, ruleSections, ruleSubline, selectionAfterDelete, testBody,
+  allState, bulkPlan, groupBuiltins, keepSelection, offBody, parseListLines, ruleBody, ruleKeys, ruleSections, ruleSubline, secretsToConfirm, selectionAfterDelete, testBody,
   type Builtin, type DataRules, type OwnRule,
 } from "./rules.ts";
 
@@ -94,6 +94,43 @@ describe("offBody", () => {
   it("turning one rule on removes only that rule", () => {
     const d = data([rule("a", "Secrets", false), rule("b", "Network", false)]);
     expect(offBody(d, "a", true)).toEqual({ off: ["b"] });
+  });
+});
+
+describe("bulk enable and disable", () => {
+  const own = (id: number, enabled: number): OwnRule => ({ id, kind: "pattern", name: `o${id}`, label: "L", body: "x", ignore_case: 1, enabled });
+  const d: DataRules = {
+    builtins: [rule("a", "Secrets"), rule("b", "Network", false), rule("c", "Network"), rule("s2", "Secrets", false)],
+    lists: { people: { enabled: false }, terms: { enabled: true } },
+    rules: [own(1, 1), own(2, 0), own(3, 1)],
+  };
+  const items = ruleSections(d).flatMap((s) => s.items);
+  const pick = (...keys: string[]) => items.filter((i) => keys.includes(i.key));
+
+  it("disables a mixed selection with one off-list request and the own rules that change", () => {
+    const plan = bulkPlan(d, pick("a", "b", "terms", "rule:1", "rule:2"), false);
+    expect([...(plan.off ?? [])].sort()).toEqual(["a", "b", "people", "s2", "terms"]);
+    expect(plan.own).toEqual([{ id: 1, enabled: false }]);
+  });
+  it("enables a mixed selection and leaves unticked rules as they are", () => {
+    const plan = bulkPlan(d, pick("b", "people", "c", "rule:2", "rule:1"), true);
+    expect(plan.off).toEqual(["s2"]);
+    expect(plan.own).toEqual([{ id: 2, enabled: true }]);
+  });
+  it("sends no off-list request when only own rules change, and nothing when nothing changes", () => {
+    expect(bulkPlan(d, pick("rule:1", "rule:3"), false)).toEqual({ own: [{ id: 1, enabled: false }, { id: 3, enabled: false }] });
+    expect(bulkPlan(d, pick("c", "rule:1"), true)).toEqual({ own: [] });
+  });
+  it("asks only for enabled secrets rules that are being disabled", () => {
+    expect(secretsToConfirm(pick("a", "s2", "c", "rule:1"), false).map((i) => i.key)).toEqual(["a"]);
+    expect(secretsToConfirm(pick("a"), true)).toEqual([]);
+  });
+  it("gives the state of the All checkbox", () => {
+    const keys = ["a", "b", "c"];
+    expect(allState(keys, new Set())).toBe(false);
+    expect(allState(keys, new Set(["a", "b", "c"]))).toBe(true);
+    expect(allState(keys, new Set(["b", "gone"]))).toBe("indeterminate");
+    expect(allState([], new Set())).toBe(false);
   });
 });
 
