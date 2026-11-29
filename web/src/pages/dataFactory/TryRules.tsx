@@ -7,6 +7,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { testBody, type TryResult } from "./rules.ts";
 
+/** Fixed height, not the text's: about 30% of the window when stacked, 50% side by side, never under 12rem; long text scrolls. */
+const BOX = "field-sizing-fixed h-[30dvh] min-h-48 resize-y overflow-auto md:h-[50dvh]";
+
 /**
  * Runs the selected rule, or all enabled rules, on a sample text. The server stores nothing and no model is called.
  * The text stays when another rule is selected. Renders three rows of boxes: Input and Output, `between` (the selected
@@ -42,33 +45,33 @@ export function TryRules({ projectId, selected, rulesKey, between }: { projectId
 
   return (
     <>
-      <div className="grid shrink-0 grid-cols-1 gap-4 md:grid-cols-2">
-        <Card role="region" aria-labelledby={inputId}>
+      <div className="grid shrink-0 grid-cols-1 gap-3 md:grid-cols-2">
+        <Card size="sm" role="region" aria-labelledby={inputId}>
           <CardHeader><CardTitle id={inputId}>Input</CardTitle></CardHeader>
           <CardContent className="flex flex-col gap-3 text-sm">
-            <Textarea rows={8} aria-labelledby={inputId} value={text} onChange={(e) => setText(e.target.value)} />
-            <div className="flex flex-wrap items-center gap-4">
+            <Textarea className={BOX} aria-labelledby={inputId} value={text} onChange={(e) => setText(e.target.value)} />
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <Button variant="outline" disabled={busy || text === "" || (!all && selected === null)} onClick={() => void run()}>Run</Button>
               <label className="flex items-center gap-2">
                 <Checkbox checked={all} onCheckedChange={(v) => setAll(v === true)} />
                 All enabled rules
               </label>
+              <p className="text-xs text-muted-foreground">Nothing is saved and nothing is sent to a model. The rules run on this computer.</p>
               {error && <p role="alert" className="text-destructive">{error}</p>}
             </div>
-            <p className="text-xs text-muted-foreground">Nothing is saved and nothing is sent to a model. The rules run on this computer.</p>
           </CardContent>
         </Card>
-        <Card role="region" aria-labelledby={outputId}>
+        <Card size="sm" role="region" aria-labelledby={outputId}>
           <CardHeader><CardTitle id={outputId}>Output</CardTitle></CardHeader>
           <CardContent>
-            <Textarea rows={8} readOnly aria-labelledby={outputId} value={shown?.output ?? ""} />
+            <Textarea className={BOX} readOnly aria-labelledby={outputId} value={shown?.output ?? ""} />
           </CardContent>
         </Card>
       </div>
 
       {between}
 
-      <Card className="shrink-0" role="region" aria-label="Matches">
+      <Card size="sm" className="shrink-0" role="region" aria-label="Matches">
         <CardHeader><CardTitle>Matches</CardTitle></CardHeader>
         <CardContent className="text-sm">
           {!shown ? <p className="text-muted-foreground">Run a test to see matches.</p> : shown.matches.length === 0 ? <p role="status">No sensitive data found.</p> : (
