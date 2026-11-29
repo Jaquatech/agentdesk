@@ -202,9 +202,9 @@ function patternFinder(sandbox: vm.Context, rule: DataRule, spent: Map<number, n
 export type ProjectRules = { off: Set<string>; custom: CustomRules };
 
 /** The project's rules for one check, test or approval. Disabled own rules are left out. The time budget starts new. */
-export function loadRules(db: DB, projectId: number): ProjectRules {
+export function loadRules(db: DB, projectId: number, only?: { ruleId: number }): ProjectRules {
   const all = listRules(db, projectId);
-  const rules = all.filter((r) => r.enabled === 1);
+  const rules = only ? all.filter((r) => r.id === only.ruleId) : all.filter((r) => r.enabled === 1);
   const context = vm.createContext({}, { codeGeneration: { strings: false, wasm: false } });
   const spent = new Map<number, number>();
   const custom: CustomRules = {
@@ -218,6 +218,30 @@ export function loadRules(db: DB, projectId: number): ProjectRules {
     labels: [...new Set(all.map((r) => r.label))],
   };
   return { off: new Set(readOff(db, projectId)), custom };
+}
+
+/**
+ * The rules for testing one rule alone (`only` of the test route): a built-in rule id, `people`, `terms` or
+ * `rule:<id>`. That rule runs even when it is switched off; nothing else finds anything. `secret_value_check` is an
+ * option of `secret_assign`, so either one runs `secret_assign` with the option as the project has it.
+ * A string is returned when the value is not valid for this project.
+ */
+export function loadOnlyRule(db: DB, projectId: number, only: string): ProjectRules | string {
+  const everyId = [...BUILTIN_RULES.map((r) => r.id), ...LIST_OFF_IDS];
+  const own = /^rule:(\d+)$/.exec(only);
+  if (own) {
+    const rule = listRules(db, projectId).find((r) => r.id === Number(own[1]));
+    if (!rule) return "No such rule in this project";
+    return { ...loadRules(db, projectId, { ruleId: rule.id }), off: new Set(everyId) };
+  }
+  if (!everyId.includes(only)) return "only must name a built-in rule, people, terms or rule:<id>";
+  const base = loadRules(db, projectId);
+  const custom: CustomRules = { patterns: [], lists: [], labels: base.custom.labels };
+  if (only === "secret_assign" || only === "secret_value_check") {
+    const keepCheck = !base.off.has("secret_value_check");
+    return { off: new Set(everyId.filter((id) => id !== "secret_assign" && !(id === "secret_value_check" && keepCheck))), custom };
+  }
+  return { off: new Set(everyId.filter((id) => id !== only)), custom };
 }
 
 /** Labels of all of the project's own rules, enabled or not, as `custom:<label>` kinds a request may name. */
