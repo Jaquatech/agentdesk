@@ -20,6 +20,7 @@
 - Agent pickers (project planner, team leads, chat planner, task developer, retry, roll-up and scan reader) show each agent's role and, when its instructions have a Specialty line, its specialty: "Frida (developer · frontend)". The team editor shows the specialty next to each developer.
 - Chat: asked to run a task that is still proposed (from any chat of the project), the planner gives it a Run button instead of writing the task again, so no duplicate task and branch are made. New endpoint `POST /api/tasks/:id/start`.
 - Chat: when the planner offers a next step ("I can plan the import next, say the word"), its answer ends with up to three suggested replies as buttons. A button puts the whole message into the box, where you can read and change it before you send it; the buttons show only until you write again.
+- Task dependencies: the planner can say a task needs another task's code (`after`, a task of the same plan or one not merged yet). The task then stays queued until that task is merged, says once in the chat what it waits for (and again if that task stops), and starts from the merged code. The plan card shows "Starts after …". A plan in which tasks would wait for each other loses the link that closes the circle, and the chat says so.
 
 ## 1.7.0 (2026-11-29)
 

@@ -229,6 +229,9 @@ chat message → planner (read-only) → tasks (proposed) → Run plan
   Without a pick, the project's planner (Projects form) answers, else the team's planner.
 - An unsent message stays in the box when you open another page, switch to Tasks or Office, or refresh the tab. Each chat keeps its own.
 - One task = one branch + one worktree under `data/worktrees/`; your own checkout is not touched while agents work.
+- When a task needs another task's code, it stays queued until that one is merged (the plan card says **Starts after …**,
+  and the chat says what it waits for). If a plan would make tasks wait for each other, the link closing the circle is
+  left out and the chat says so.
 - One developer works on one task at a time; at most "Tasks running at the same time" run in parallel.
 - After the last fix round (Settings) a task stops as **needs attention**. **Retry**, **Stop** and **Discard
   branch** are on the task.

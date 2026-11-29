@@ -26,6 +26,37 @@ export const isStuck = (status: string) => ["needs_attention", "failed", "interr
 /** One chat message per blocker, and one more if it stops: the key must not change with the blocker's other statuses. */
 export const waitKey = (taskId: number, blocker: { id: number; status: string }) => `${taskId}:wait:${blocker.id}:${isStuck(blocker.status)}`;
 
+/** The first task of \`afterIds\` that is not merged yet: the task waits for it. Deleted tasks do not hold it up. */
+export function unmergedDependency<T extends { id: number; status: string }>(afterIds: number[], byId: (id: number) => T | undefined): T | undefined {
+  for (const id of afterIds) {
+    const d = byId(id);
+    if (d && d.status !== "merged") return d;
+  }
+  return undefined;
+}
+
+/**
+ * The `after` links of a new plan without the ones that would close a circle: tasks that wait for each other would all
+ * stay queued for ever. Links are taken in plan order, so the first link of a circle is kept.
+ */
+export function dropCircularAfter(wanted: Map<number, number[]>): { after: Map<number, number[]>; dropped: [number, number][] } {
+  const after = new Map<number, number[]>();
+  const dropped: [number, number][] = [];
+  const waitsFor = (from: number, to: number, seen = new Set<number>()): boolean => {
+    if (from === to) return true;
+    if (seen.has(from)) return false;
+    seen.add(from);
+    return (after.get(from) ?? []).some((next) => waitsFor(next, to, seen));
+  };
+  for (const [id, ids] of wanted) {
+    for (const dep of ids) {
+      if (waitsFor(dep, id)) dropped.push([id, dep]);
+      else after.set(id, [...(after.get(id) ?? []), dep]);
+    }
+  }
+  return { after, dropped };
+}
+
 export type PlanningTask = { id: number; title: string; status: string; paths: string; sprint_id: number | null };
 
 const WORKING = ["building", "verifying", "reviewing"];
