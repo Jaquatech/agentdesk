@@ -1,5 +1,11 @@
 # Release notes
 
+## Unreleased
+
+### Security
+
+- Claude Code agents can no longer read or write files outside their working folder with their file tools, and read-only agents can no longer write files through `git diff --output` or `git log --output`. Commands an agent is allowed to run are not sandboxed.
+
 ## 1.7.0 (2026-11-29)
 
 ### Added
@@ -49,7 +55,7 @@
 - Data factory: the scrollable text boxes in reports and comparisons can be reached with the keyboard.
 - Data factory: "Report made" shows a readable local time, and cases with a generated id read "Case 3" instead of "Case case-3".
 - Changing your password signs out your other browsers.
-- Read-only agents can no longer write files through `git diff --output` or read outside the project with `--no-index`.
+- On the built-in engine, read-only agents can no longer write files through `git diff --output` or read outside the project with `--no-index`.
 - Only AgentDesk's own page can change data; other apps on localhost are refused.
 - Agent file tools no longer follow symlinks out of the working folder.
 - Agent commands: a single `&` or a line break can no longer run a second command without asking.
