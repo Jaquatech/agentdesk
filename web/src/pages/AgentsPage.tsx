@@ -215,7 +215,7 @@ function AgentForm({ agent, providers, teams, onClose, onSaved, onDuplicate }: {
             <Textarea className="min-h-40 font-mono text-xs" rows={10} value={f.context ?? ""} onChange={(e) => set("context", e.target.value)} />
           </Field>
           {f.role === "worker" && (
-            <Field label="Allowed tools and commands (one per line)" hint={<>Same syntax as Claude Code: <code>Read</code>, <code>Edit</code>, <code>Bash(npm test:*)</code>. Planners and reviewers are always read-only.</>}>
+            <Field label="Allowed tools and commands (one per line)" hint={<>Same syntax as Claude Code: <code>Read</code>, <code>Edit</code>, <code>Bash(npm test:*)</code>. Planners and reviewers are always read-only. File tools always stay inside the project's working folder on Claude Code, unless a rule names another path.</>}>
               <Textarea className="min-h-28 font-mono text-xs" rows={6} value={tools} onChange={(e) => setTools(e.target.value)} />
             </Field>
           )}
