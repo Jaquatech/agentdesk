@@ -6,6 +6,10 @@
 
 - Claude Code agents can no longer read or write files outside their working folder with their file tools, and read-only agents can no longer write files through `git diff --output` or `git log --output`. Commands an agent is allowed to run are not sandboxed.
 
+### Fixed
+
+- Tasks of one project that start at the same moment no longer fail with "could not lock config file .git/config": task branches are created with `--no-track`, so git writes nothing to the shared config (and a task branch no longer tracks the base branch) (#103).
+
 ## 1.7.0 (2026-11-29)
 
 ### Added
