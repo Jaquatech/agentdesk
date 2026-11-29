@@ -30,7 +30,9 @@ async function waitFor<T>(fn: () => T | undefined, ms = 15000): Promise<T> {
   }
 }
 
-describe("pipeline", () => {
+// These tests start git hundreds of times, and on Windows a busy machine can push one past vitest's 5 s default although
+// nothing is wrong. So this file, and only on Windows, allows 15 s per test.
+describe("pipeline", { timeout: process.platform === "win32" ? 15_000 : 5_000 }, () => {
   let data: string, repo: string, ctx: Awaited<ReturnType<typeof buildApp>>, cookie: string;
   let script: (req: EngineRequest) => EngineResult;
   const calls: string[] = [];
@@ -105,6 +107,9 @@ describe("pipeline", () => {
     expect(done.error).toBe("");
     expect(done.status).toBe("approved");
     expect(done.round).toBe(1);
+    // the "ready to merge" message in the chat carries the Merge button for this task
+    const ready = ctx.db.prepare("SELECT plan FROM messages WHERE chat_id = ? AND role = 'event' AND content LIKE '%is ready to merge%'").get(task.chat_id) as { plan: string };
+    expect(JSON.parse(ready.plan).merge_ids).toEqual([task.id]);
     expect(calls).toEqual(["planner:read", "worker:write", "reviewer:read", "worker:write", "reviewer:read"]);
     expect(readFileSync(join(done.worktree, "src", "hello.txt"), "utf8").replace(/\r\n/g, "\n")).toBe("hello, world\n");
 
@@ -409,9 +414,91 @@ describe("pipeline", () => {
     expect((await call("GET", "/api/tasks?group=nope")).error).toMatch(/Unknown task group/);
   });
 
+  it("lets the planner start a proposed task instead of writing it again", async () => {
+    const call = (ctx as any).call;
+    const project = await call("POST", "/api/projects", { name: "start", source: "local", path: repo });
+    const chat = await call("POST", "/api/chats", { project_id: project.id });
+    const prompts: string[] = [];
+    script = (req) => {
+      if (req.agent.role === "planner") {
+        prompts.push(req.prompt);
+        return prompts.length === 1
+          ? ok("p", { reply: "two", tasks: [{ slug: "header", title: "Header", spec: "x", paths: ["src/"] }, { slug: "footer", title: "Footer", spec: "y", paths: ["src/"] }] })
+          : ok("p", { reply: "starting the footer", tasks: [], start: ["footer", "nope"] });
+      }
+      mkdirSync(join(req.cwd, "src"), { recursive: true });
+      writeFileSync(join(req.cwd, "src", "footer.html"), "<footer></footer>");
+      return req.agent.role === "reviewer" ? ok("r", { verdict: "approve", review: "ok" }) : ok("built");
+    };
+    ctx.orch.start();
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "header and footer" });
+    await waitFor(() => (ctx.db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE chat_id = ?").get(chat.id) as any).n === 2 || undefined);
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "start the footer now" });
+    const reply = await waitFor(() => ctx.db.prepare("SELECT plan FROM messages WHERE chat_id = ? AND role = 'assistant' AND content = 'starting the footer'").get(chat.id) as any);
+    expect(prompts[1]).toContain("Proposed: header, footer.");
+    const footer = ctx.db.prepare("SELECT id FROM tasks WHERE chat_id = ? AND slug = 'footer'").get(chat.id) as any;
+    expect(JSON.parse(reply.plan).start_ids).toEqual([footer.id]);
+
+    expect((await call("POST", `/api/tasks/${footer.id}/start`)).ok).toBe(true);
+    await waitFor(() => ctx.orch.task(footer.id).status === "approved" || undefined);
+    expect(ctx.db.prepare("SELECT status FROM tasks WHERE chat_id = ? AND slug = 'header'").get(chat.id)).toEqual({ status: "proposed" });
+    expect((await call("POST", `/api/tasks/${footer.id}/start`)).error).toMatch(/Task is approved/);
+  });
+
+  it("a retried task whose branch has no commits starts from the newest base", async () => {
+    const call = (ctx as any).call;
+    const project = await call("POST", "/api/projects", { name: "catchup", source: "local", path: repo });
+    const chat = await call("POST", "/api/chats", { project_id: project.id });
+    let builds = 0;
+    let sawNewFile = false;
+    script = (req) => {
+      if (req.agent.role === "planner") return ok("p", { reply: "one", tasks: [{ slug: "uses-config", title: "Use config", spec: "x", paths: ["src/"] }] });
+      if (req.agent.role === "reviewer") return ok("r", { verdict: "approve", review: "ok" });
+      builds++;
+      if (builds === 1) return { ...ok(""), ok: false, error: "needs the config first" };
+      sawNewFile = existsSync(join(req.cwd, "config.txt"));
+      mkdirSync(join(req.cwd, "src"), { recursive: true });
+      writeFileSync(join(req.cwd, "src", "uses-config.txt"), "ok");
+      return ok("built");
+    };
+    ctx.orch.start();
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "use the config" });
+    const task = await waitFor(() => ctx.db.prepare("SELECT * FROM tasks WHERE chat_id = ?").get(chat.id) as any);
+    await call("POST", `/api/messages/${task.message_id}/run`);
+    await waitFor(() => ctx.orch.task(task.id).status === "failed" || undefined);
+
+    // Meanwhile the work the task needs lands on the base branch.
+    writeFileSync(join(repo, "config.txt"), "port=1");
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", "add", "config.txt"], { cwd: repo });
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "config"], { cwd: repo });
+
+    await call("POST", `/api/tasks/${task.id}/retry`);
+    await waitFor(() => ctx.orch.task(task.id).status === "approved" || undefined);
+    expect(sawNewFile).toBe(true);
+  });
+
+  it("keeps the planner's suggested replies on its message, cleaned", async () => {
+    const call = (ctx as any).call;
+    const project = await call("POST", "/api/projects", { name: "sugg", source: "local", path: repo });
+    const chat = await call("POST", "/api/chats", { project_id: project.id });
+    let asked = false;
+    script = () => {
+      asked = true;
+      return ok("p", { reply: "Bea is idle. I can plan the import page, say the word.", tasks: [], suggestions: [
+        { label: "Plan the import", message: "Plan the import page for Bea." }, { label: "dup", message: "Plan the import page for Bea." }, { label: "empty", message: " " },
+      ] });
+    };
+    ctx.orch.start();
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "What next?" });
+    await waitFor(() => asked);
+    const reply = await waitFor(() => ctx.db.prepare("SELECT plan FROM messages WHERE chat_id = ? AND role = 'assistant'").get(chat.id) as any);
+    expect(JSON.parse(reply.plan).suggestions).toEqual([{ label: "Plan the import", message: "Plan the import page for Bea." }]);
+  });
+
   it("after a merge, other approved tasks get the new base and are checked again", async () => {
     const call = (ctx as any).call;
-    const verify = "test ! -f src/a.txt -o ! -f src/c.txt"; // passes alone, fails when A and C meet
+    // Passes alone, fails when A and C meet. `node` runs the same on every system.
+    const verify = "node -e \"const f = require('fs'); process.exit(f.existsSync('src/a.txt') && f.existsSync('src/c.txt') ? 1 : 0)\"";
     const project = await call("POST", "/api/projects", { name: "refresh", source: "local", path: repo, verify });
     const chat = await call("POST", "/api/chats", { project_id: project.id });
     script = (req) => {
@@ -439,7 +526,54 @@ describe("pipeline", () => {
 
     expect((await call("POST", `/api/tasks/${b.id}/merge`)).ok).toBe(true);
     expect(readFileSync(join(repo, "src", "b.txt"), "utf8")).toBe("b");
-   }, 20_000);
+  });
+
+  async function twoApproved(name: string, verify: string) {
+    const call = (ctx as any).call;
+    const project = await call("POST", "/api/projects", { name, source: "local", path: repo, verify });
+    const chat = await call("POST", "/api/chats", { project_id: project.id });
+    script = (req) => {
+      if (req.agent.role === "planner") return ok("p", { reply: "two", tasks: ["a", "b"].map((x) => ({ slug: `${name}-${x}`, title: `Part ${x.toUpperCase()}`, spec: x, paths: ["src/"] })) });
+      if (req.agent.role === "reviewer") return ok("r", { verdict: "approve", review: "ok" });
+      const x = /# Task: Part (\w)/.exec(req.prompt)![1].toLowerCase();
+      mkdirSync(join(req.cwd, "src"), { recursive: true });
+      writeFileSync(join(req.cwd, "src", `${x}.txt`), x);
+      return ok("built");
+    };
+    ctx.orch.start();
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "two parts" });
+    const rows = await waitFor(() => { const r = ctx.db.prepare("SELECT * FROM tasks WHERE chat_id = ? ORDER BY id").all(chat.id) as any[]; return r.length === 2 ? r : undefined; });
+    await call("POST", `/api/messages/${rows[0].message_id}/run`);
+    await waitFor(() => rows.every((r) => ctx.orch.task(r.id).status === "approved") || undefined);
+    const [a, b] = rows.map((r) => ctx.orch.task(r.id));
+    const head = () => execFileSync("git", ["rev-parse", "HEAD"], { cwd: b.worktree, encoding: "utf8" });
+    return { call, chat, a, b, head };
+  }
+  /** A check that runs `body` only where both parts are present, which is while B is refreshed after A's merge. */
+  const whenBoth = (body: string) => `node -e "const f = require('fs'); if (f.existsSync('src/a.txt') && f.existsSync('src/b.txt')) { ${body} }"`;
+
+  it("after a merge, checks that cannot run leave the branch and its approval as they were", async () => {
+    const { call, chat, a, b, head } = await twoApproved("setup", whenBoth("console.log('Error: environment variable APP_ROOT is not set'); process.exit(1)"));
+    const before = head();
+    await call("POST", `/api/tasks/${a.id}/merge`);
+    await waitFor(() => ctx.db.prepare("SELECT 1 AS x FROM messages WHERE chat_id = ? AND content LIKE '%**Part B** was not checked against **Part A**%'").get(chat.id) as any);
+    expect(head()).toBe(before);
+    expect(ctx.orch.task(b.id).status).toBe("approved");
+    expect(ctx.orch.task(b.id).feedback).toBe("");
+  });
+
+  it("after a merge, a task being checked cannot be merged or discarded, and Stop ends the checks", async () => {
+    const { call, a, b, head } = await twoApproved("stop", whenBoth("setTimeout(() => {}, 20000)"));
+    const before = head();
+    await call("POST", `/api/tasks/${a.id}/merge`);
+    await waitFor(() => ctx.db.prepare("SELECT 1 AS x FROM runs WHERE task_id = ? AND engine = 'shell' AND status = 'running'").get(b.id) as any);
+    expect((await call("POST", `/api/tasks/${b.id}/merge`)).error).toMatch(/Task is verifying/);
+    expect((await call("POST", `/api/tasks/${b.id}/discard`)).error).toMatch(/Stop the task first/);
+    await call("POST", `/api/tasks/${b.id}/cancel`);
+    await waitFor(() => !ctx.orch.activeTaskIds().includes(b.id) || undefined);
+    expect(ctx.orch.task(b.id).status).toBe("cancelled");
+    expect(head()).toBe(before);
+  });
 
   it("after a merge, an approved task that conflicts is left as it was and the chat says which files", async () => {
     const call = (ctx as any).call;

@@ -10,7 +10,7 @@ import { bus, type AgentState } from "../bus.ts";
 import type { AgentRow, EngineRequest, EngineResult, TranscriptEntry } from "../engines/types.ts";
 import { resolveProvider, engineFor } from "../providers/index.ts";
 import {
-  ensureProjectCheckout, ensureWorktree, commitChanges, headSha, diffAgainstBase, projectHasRemote,
+  ensureProjectCheckout, ensureWorktree, catchUpWithBase, commitChanges, headSha, diffAgainstBase, baseRef, comparisonRef, projectHasRemote,
   git, pushAndOpenPr, pushBranch, mergeBaseInto, prComment, mergeTask, removeWorktree, syncBranch, squashInto, ensureSprintWorktree, type ProjectRow,
 } from "./git.ts";
 import { runCommandLine, tail, type ShellKind } from "./shell.ts";
@@ -46,8 +46,9 @@ export type TaskStatus = "proposed" | "queued" | "building" | "verifying" | "rev
  */
 export class Orchestrator {
   private running = new Map<number, AbortController>();
-  /** Approved tasks being brought up to date after another merge: Merge waits for them. */
-  private refreshing = new Set<number>();
+  /** Bringing approved tasks up to date after a merge: one merge at a time, so each task gets all of them. */
+  private refreshes: Promise<void> = Promise.resolve();
+  private stopped = false;
   private busyAgents = new Set<number>();
   private planning = new Set<number>();
   /** Steps of runs still in progress (the stored transcript is written when a run ends). */
@@ -87,6 +88,7 @@ export class Orchestrator {
 
   stop() {
     clearInterval(this.tickTimer);
+    this.stopped = true;
     for (const c of this.running.values()) c.abort();
   }
 
@@ -428,8 +430,11 @@ Base branch: ${project.base_branch}. You are in the project folder (read-only fo
 Answer the latest user message. If code must change, write the tasks; otherwise return an empty task list.
 If the user asks to merge finished work, do not write tasks for it: put the slugs of the approved tasks to merge in \`merge\`
 (they then get a Merge button). Approved tasks: ${tasks.filter((t) => t.status === "approved").map((t) => t.slug).join(", ") || "none"}.
+If the user asks to run tasks that are still proposed, put their slugs in \`start\` (they then get a Run button) and do not write them again.
+Proposed: ${tasks.filter((t) => t.status === "proposed").map((t) => t.slug).join(", ") || "none"}.
 If the user asks to run earlier tasks again, put them in \`retry\` (any chat of this project; set \`worker\` to hand one to another
 developer) instead of writing new tasks. Retryable: ${tasks.filter((t) => RETRYABLE.includes(t.status)).map((t) => t.slug).join(", ") || "none"}.
+When your reply offers the user a next step ("say the word", "shall I…"), put it in \`suggestions\` as a button; usually 0-2.
 Add to \`journal\` only what a later chat must know (a decision, a finding, why something failed); usually nothing.
 ${PLAN_WIKI_LINES.slice(1)}`;
 
@@ -444,6 +449,8 @@ ${PLAN_WIKI_LINES.slice(1)}`;
       // Actions refer to task ids, so a button works for tasks from other chats too.
       const merge = (Array.isArray(result.output.merge) ? result.output.merge.map(String) : [])
         .map((s) => bySlug.get(s)).filter((t): t is ProjectTask => !!t && t.status === "approved").map((t) => t.id);
+      const start = (Array.isArray(result.output.start) ? result.output.start.map(String) : [])
+        .map((s) => bySlug.get(s)).filter((t): t is ProjectTask => !!t && t.status === "proposed").map((t) => t.id);
       const retry = (Array.isArray(result.output.retry) ? result.output.retry : [])
         .map((r: string | { slug?: unknown; worker?: unknown } | null) => ({ task: bySlug.get(String(typeof r === "string" ? r : r?.slug)), worker: typeof r === "object" && r?.worker ? String(r.worker) : undefined }))
         .filter((r) => r.task && RETRYABLE.includes(r.task.status))
@@ -451,13 +458,15 @@ ${PLAN_WIKI_LINES.slice(1)}`;
           const w = r.worker ? this.pickAgent("worker", { teamId, name: r.worker }) : undefined;
           return { id: r.task!.id, worker_id: w && w.name.toLowerCase() === r.worker!.toLowerCase() ? w.id : undefined };
         });
+      const suggestions = normalizeSuggestions(result.output.suggestions);
       const notes = (Array.isArray(result.output.journal) ? result.output.journal : [])
         .map((n: unknown) => String(n).trim().slice(0, 400)).filter(Boolean).slice(0, 3);
       for (const n of notes) {
         this.db.prepare("INSERT INTO project_journal (project_id, chat_id, agent_id, text) VALUES (?, ?, ?, ?)").run(chat.project_id, chatId, planner.id, n);
       }
       const msg = this.postMessage(chatId, "assistant", plan.reply, planner.id,
-        plan.tasks.length || merge.length || retry.length || notes.length ? { ...plan, merge_ids: merge, retry, journal: notes } : undefined);
+        plan.tasks.length || merge.length || start.length || retry.length || notes.length || suggestions.length
+          ? { ...plan, merge_ids: merge, ...(start.length ? { start_ids: start } : {}), retry, journal: notes, ...(suggestions.length ? { suggestions } : {}) } : undefined);
       for (const t of plan.tasks) {
         // A named developer if the planner chose one, otherwise the one with the fewest open tasks.
         const named = t.worker ? this.pickAgent("worker", { teamId, name: t.worker }) : undefined;
@@ -481,6 +490,14 @@ ${PLAN_WIKI_LINES.slice(1)}`;
     return teamAgents(this.db, teamId, "worker")
       .map((a) => ({ a, n: (open.get(a.id) as { n: number }).n }))
       .sort((x, y) => x.n - y.n || x.a.id - y.a.id)[0]?.a;
+  }
+
+  /** Runs one proposed task, from any chat (the planner's Run button); the rest of its plan stays proposed. */
+  startProposed(taskId: number) {
+    const t = this.task(taskId);
+    if (t.status !== "proposed") throw new Error(`Task is ${t.status}`);
+    this.updateTask(taskId, { status: "queued" });
+    this.tick();
   }
 
   approvePlan(messageId: number) {
@@ -608,12 +625,18 @@ ${PLAN_WIKI_LINES.slice(1)}`;
 
     try {
       await ensureProjectCheckout(project);
-      const remote = await projectHasRemote(project);
       // A sprint task starts from, is reviewed against and merges into its sprint branch.
       const sprint = t.sprint_id ? this.db.prepare("SELECT * FROM sprints WHERE id = ?").get(t.sprint_id) as { id: number; branch: string; number: number } | undefined : undefined;
       const { wt, branch } = await ensureWorktree(project, join(this.dataDir, "worktrees"), t.slug, false, sprint?.branch);
       t = this.updateTask(taskId, { branch, worktree: wt, status: "building" });
       if (sprint) await syncBranch(wt, sprint.branch);
+      else {
+        // ensureWorktree fetched just now, so origin/<base> is current.
+        const start = await baseRef(project);
+        const ahead = await catchUpWithBase(wt, start.ref);
+        if (start.diverged) this.log(taskId, `${project.base_branch} and origin/${project.base_branch} both have commits the other lacks: this task uses your local ${project.base_branch}. Pull or push to bring them together.`);
+        if (ahead) this.log(taskId, `Brought ${branch} up to date with ${project.base_branch} (${ahead} new commit${ahead === 1 ? "" : "s"}); it had no commits of its own.`);
+      }
 
       for (const cmd of setup) {
         this.log(taskId, `$ ${cmd}`);
@@ -641,7 +664,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         }
         if (!commit.committed && round === 0) {
           // A restarted task has its earlier work on the branch already: finding nothing left to do is fine then.
-          const have = await diffAgainstBase(wt, sprint ? sprint.branch : project.base_branch, sprint ? false : remote).catch(() => "");
+          const have = await diffAgainstBase(wt, sprint ? sprint.branch : await comparisonRef(project, wt)).catch(() => "");
           if (!have.trim()) throw new Error("The worker made no changes");
         }
         if (commit.committed) delivered = delivered && round > 0 ? `${delivered}\n\nRound ${round + 1}: ${built.summary.slice(0, 1500)}` : built.summary.slice(0, 3000);
@@ -682,8 +705,8 @@ ${PLAN_WIKI_LINES.slice(1)}`;
           return;
         }
         this.updateTask(taskId, { status: "reviewing", reviewer_id: reviewer.id });
-        const base = sprint ? sprint.branch : remote ? `origin/${project.base_branch}` : project.base_branch;
-        const diffStat = await diffAgainstBase(wt, sprint ? sprint.branch : project.base_branch, sprint ? false : remote);
+        const base = sprint ? sprint.branch : await comparisonRef(project, wt);
+        const diffStat = await diffAgainstBase(wt, base);
         const specs = t.spec + (feedback ? `\n\n### Round ${round + 1} feedback\n${feedback}` : "");
         const reviewed = await this.callAgent({
           agent: reviewer, kind: "review", chatId: t.chat_id, taskId, round, cwd: wt, mode: "read", output: REVIEW_TOOL, signal,
@@ -863,63 +886,106 @@ ${PLAN_WIKI_LINES.slice(1)}`;
       }
     }
     this.updateTask(t.id, { status: "approved", pr_url: pr || "" });
-    this.postMessage(t.chat_id, "event", `**${t.title}** is ready to merge${pr ? ` · [pull request](${pr})` : ""}.`);
+    // The message carries the task's Merge button, so the chat where the work was asked for can merge it.
+    this.postMessage(t.chat_id, "event", `**${t.title}** is ready to merge${pr ? ` · [pull request](${pr})` : ""}.`, undefined, { merge_ids: [t.id] });
   }
 
   async merge(taskId: number): Promise<string> {
     const t = this.task(taskId);
     if (t.status !== "approved") throw new Error(`Task is ${t.status}, not approved`);
-    if (this.refreshing.has(taskId)) throw new Error("This task is being brought up to date with the base branch; try again in a moment");
     const project = this.project(t.project_id);
     const msg = `${t.title}\n\n${t.summary.slice(0, 3000)}\n\nCost: $${t.cost_usd.toFixed(2)}, ${t.tokens} tokens`;
     const result = await mergeTask(project, t.worktree, t.branch, msg);
     if (!result.startsWith("Complete")) this.updateTask(taskId, { status: "merged" });
     this.postMessage(t.chat_id, "event", `**${t.title}**: ${result}.`);
     if (!result.startsWith("Complete") && !t.sprint_id) {
-      this.refreshApproved(project, t).catch((err) => this.postMessage(t.chat_id, "event", `Bringing the other approved tasks up to date failed: ${(err as Error).message}`));
+      this.refreshes = this.refreshes.then(() => this.refreshApproved(project, t)).catch((err) => {
+        if (!this.stopped) this.postMessage(t.chat_id, "event", `Bringing the other approved tasks up to date failed: ${(err as Error).message}`);
+      });
     }
     return result;
   }
 
   /**
    * After a merge, the project's other approved tasks get the new base merged in, so their pull requests stay
-   * mergeable and are checked against the merged code. Clean and the checks pass: pushed. A check fails: back to
-   * Needs attention with the failure as feedback (Retry fixes it). A conflict: the branch is left as it was and the chat says which files.
+   * mergeable and are checked against the merged code. While a task is checked it is `verifying` and counts as
+   * running, so Merge and Discard are refused and Stop ends it. Clean and the checks pass: approved again (and pushed
+   * when AgentDesk pushes). A check fails: Needs attention with the failure as feedback (Retry fixes it). A conflict,
+   * checks that cannot run, or Stop: the branch is left as it was.
    */
-  async refreshApproved(project: ProjectRow, merged: TaskRow) {
-    const others = (this.db.prepare(`SELECT * FROM tasks WHERE project_id = ? AND status = 'approved' AND sprint_id IS NULL AND id != ? ORDER BY id`)
-      .all(project.id, merged.id) as TaskRow[]).filter((o) => o.worktree && existsSync(o.worktree) && !this.running.has(o.id));
-    if (!others.length) return;
-    const remote = await projectHasRemote(project);
-    if (remote) await git(project.path, "fetch", "origin", "--quiet").catch(() => "");
-    const base = remote ? `origin/${project.base_branch}` : project.base_branch;
-    const verify = json.parse<string[]>(project.verify, []);
-    for (const o of others) {
-      this.refreshing.add(o.id);
+  private async refreshApproved(project: ProjectRow, merged: TaskRow) {
+    const ids = (this.db.prepare(`SELECT id FROM tasks WHERE project_id = ? AND status = 'approved' AND sprint_id IS NULL AND id != ? ORDER BY id`)
+      .all(project.id, merged.id) as { id: number }[]).map((r) => r.id);
+    if (!ids.length || this.stopped) return;
+    if (await projectHasRemote(project)) await git(project.path, "fetch", "origin", "--quiet").catch(() => "");
+    const base = (await baseRef(project)).ref;
+    for (const id of ids) {
+      if (this.stopped) return;
+      const task = this.task(id); // it may have been merged or discarded while earlier ones were checked
+      if (task.status !== "approved" || !task.worktree || !existsSync(task.worktree) || this.running.has(id)) continue;
+      const ctrl = new AbortController();
+      this.running.set(id, ctrl);
       try {
-        const r = await mergeBaseInto(o.worktree, base);
-        if (r.conflicts.length) {
-          this.postMessage(o.chat_id, "event", `**${o.title}** conflicts with **${merged.title}**, which was just merged (${r.conflicts.join(", ")}). Its branch is unchanged; resolve the conflict before merging it.`);
-          continue;
-        }
-        if (!r.merged) continue;
-        this.log(o.id, `Merged ${r.merged} new commit${r.merged === 1 ? "" : "s"} of ${project.base_branch} into ${o.branch} after ${merged.title} was merged.`);
-        const worker = this.agent(o.worker_id ?? 0);
-        const { failure } = verify.length && worker
-          ? await this.runChecks(o.id, o.chat_id, worker, o.round, verify, (project.shell || "auto") as ShellKind, o.worktree, new AbortController().signal, project)
-          : { failure: "" };
-        if (failure) {
-          this.updateTask(o.id, { status: "needs_attention", error: `Checks fail after merging ${project.base_branch}`, feedback: `After ${merged.title} was merged into ${project.base_branch} and merged into this branch, a check fails. Fix it:\n\n${failure}` });
-          this.postMessage(o.chat_id, "event", `**${o.title}** no longer passes its checks with **${merged.title}** merged. Retry it so the developer can fix that.`);
-          continue;
-        }
-        await pushBranch(project, o.worktree, o.branch);
-        this.updateTask(o.id, {});
-        this.postMessage(o.chat_id, "event", `**${o.title}** is up to date with **${merged.title}**${verify.length ? " and its checks still pass" : ""}.`);
+        await this.refreshTask(project, task, merged, base, ctrl.signal);
+      } catch (err) {
+        if (this.stopped) return;
+        if (!ctrl.signal.aborted) this.updateTask(id, { status: "approved" });
+        this.postMessage(task.chat_id, "event", `Bringing **${task.title}** up to date failed: ${(err as Error).message}`);
       } finally {
-        this.refreshing.delete(o.id);
+        this.running.delete(id);
       }
+      this.tick();
     }
+  }
+
+  private async refreshTask(project: ProjectRow, t: TaskRow, merged: TaskRow, base: string, signal: AbortSignal) {
+    const say = (text: string) => this.postMessage(t.chat_id, "event", text);
+    this.updateTask(t.id, { status: "verifying" });
+    const before = await headSha(t.worktree, false);
+    const putBack = () => git(t.worktree, "reset", "--keep", before);
+    const r = await mergeBaseInto(t.worktree, base);
+    const verify = json.parse<string[]>(project.verify, []);
+    const worker = this.agent(t.worker_id);
+    let failure = "", problem: string | undefined;
+    try {
+      if (r.merged && !signal.aborted) {
+        this.log(t.id, `Merged ${r.merged} new commit${r.merged === 1 ? "" : "s"} of ${project.base_branch} into ${t.branch} after ${merged.title} was merged.`);
+        if (verify.length && !worker) problem = "the task's developer no longer exists";
+        else if (verify.length && worker) {
+          ({ failure, setupProblem: problem } = await this.runChecks(t.id, t.chat_id, worker, t.round, verify, (project.shell || "auto") as ShellKind, t.worktree, signal, project));
+        }
+      }
+    } catch (err) {
+      if (r.merged && !this.stopped) await putBack(); // never leave an unchecked merge on an approved branch
+      throw err;
+    }
+    if (this.stopped) return;
+    if (signal.aborted) { // Stop: the task is already cancelled
+      if (r.merged) await putBack();
+      return;
+    }
+    if (r.conflicts.length) {
+      this.updateTask(t.id, { status: "approved" });
+      say(`**${t.title}** conflicts with **${merged.title}**, which was just merged (${r.conflicts.join(", ")}). Its branch is unchanged; resolve the conflict before merging it.`);
+      return;
+    }
+    if (problem) {
+      await putBack();
+      this.updateTask(t.id, { status: "approved" });
+      say(`**${t.title}** was not checked against **${merged.title}**: ${problem.replace(/\.$/, "")}. Its branch is unchanged. This is not a code problem; see the project settings.`);
+      return;
+    }
+    if (failure) {
+      this.updateTask(t.id, { status: "needs_attention", error: `Checks fail after merging ${project.base_branch}`, feedback: `After ${merged.title} was merged into ${project.base_branch} and merged into this branch, a check fails. Fix it:\n\n${failure}` });
+      say(`**${t.title}** no longer passes its checks with **${merged.title}** merged. Retry it so the developer can fix that.`);
+      return;
+    }
+    // Only a branch AgentDesk has pushed itself (it has a pull request), and only while pushing is switched on.
+    if (r.merged && t.pr_url && getSettings(this.db).push_and_pr === "true" && process.env.AGENTDESK_DEMO !== "1") {
+      await pushBranch(project, t.worktree, t.branch);
+    }
+    this.updateTask(t.id, { status: "approved" });
+    if (r.merged) say(`**${t.title}** is up to date with **${merged.title}**${verify.length ? " and its checks still pass" : ""}.`);
   }
 
   async discard(taskId: number) {
@@ -968,6 +1034,20 @@ function firstLine(text: string) {
 }
 
 type PlanTask = { slug: string; title: string; spec: string; paths?: string[]; worker?: string };
+
+/** The planner's suggested replies: at most 3, with a short label and a message; duplicates and empty ones dropped. */
+export function normalizeSuggestions(raw: unknown): { label: string; message: string }[] {
+  const out: { label: string; message: string }[] = [];
+  for (const s of Array.isArray(raw) ? raw : []) {
+    if (!s || typeof s !== "object") continue;
+    const message = String((s as { message?: unknown }).message ?? "").trim().slice(0, 500);
+    const label = (String((s as { label?: unknown }).label ?? "").trim() || message).slice(0, 60);
+    if (!message || out.some((o) => o.message === message)) continue;
+    out.push({ label, message });
+    if (out.length === 3) break;
+  }
+  return out;
+}
 
 export function normalizePlan(raw: Record<string, unknown>, existing: string[]): { reply: string; tasks: PlanTask[] } {
   const used = new Set(existing);
