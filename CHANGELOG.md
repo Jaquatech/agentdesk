@@ -1,18 +1,14 @@
 # Release notes
 
-## Unreleased
+## 1.8.0 (2026-11-29)
+
+### Upgrading
+
+The first start updates the database (two new columns, one way). Stop AgentDesk, back up the `data` folder, then run `npm run setup`.
 
 ### Security
 
 - Claude Code agents can no longer read or write files outside their working folder with their file tools, and read-only agents can no longer write files through `git diff --output` or `git log --output`. Commands an agent is allowed to run are not sandboxed.
-
-### Fixed
-
-- Local folder projects with a remote: new tasks and sprints no longer miss work you merged but have not pushed (#102).
-- Tasks of one project that start at the same moment no longer fail with "could not lock config file .git/config": task branches are created with `--no-track`, so git writes nothing to the shared config (and a task branch no longer tracks the base branch) (#103).
-- Chat: a long message no longer grows the input box past the window. The box stops at 40% of the window height and scrolls, so the conversation and the Send button stay on screen.
-- A task branch with no commits of its own (a retry after an early failure, or a task started while another was merging) is moved to the newest base branch before the round starts, so the developer no longer works on code that misses merged tasks. A branch with its own commits or uncommitted changes is left as it is. The task log says when it happened.
-- macOS and Linux: Stop and command timeouts now end everything a setup, verify or agent command started. Each command runs in its own process group; before, only the shell was ended (macOS bash 3.2 keeps the command as its child), so a stopped test run or build kept running and the task waited for it. Groups still running when AgentDesk exits are ended too. Closing the terminal window now stops AgentDesk the same way as Ctrl+C.
 
 ### Added
 
@@ -25,6 +21,14 @@
 - Chat: when the last task of a plan is merged, the chat names the next step (the planner gives it with its tasks), links the Road map page, and offers a **Plan next step** button that puts the request into the message box; you send it. Until then, each merge lists the plan's tasks that are still open. With the project wiki off, the Road map page is not linked and the planner is not told to keep it.
 - Projects: "After-build commands" run by AgentDesk after each build round, before the commit, and what they change is committed with the round (inside the task's paths). For work developers are not allowed to do, such as refreshing a lockfile (`npm install --package-lock-only`). The developer is told they run; a failing one stops the task with its output.
 - Demo: the developers Orbit and Comet have a specialty (frontend, backend), so agent pickers and the team editor show it. A new or reset demo (`npm run demo:reset`) gets it.
+
+### Fixed
+
+- Local folder projects with a remote: new tasks and sprints no longer miss work you merged but have not pushed (#102).
+- Tasks of one project that start at the same moment no longer fail with "could not lock config file .git/config": task branches are created with `--no-track`, so git writes nothing to the shared config (and a task branch no longer tracks the base branch) (#103).
+- Chat: a long message no longer grows the input box past the window. The box stops at 40% of the window height and scrolls, so the conversation and the Send button stay on screen.
+- A task branch with no commits of its own (a retry after an early failure, or a task started while another was merging) is moved to the newest base branch before the round starts, so the developer no longer works on code that misses merged tasks. A branch with its own commits or uncommitted changes is left as it is. The task log says when it happened.
+- macOS and Linux: Stop and command timeouts now end everything a setup, verify or agent command started. Each command runs in its own process group; before, only the shell was ended (macOS bash 3.2 keeps the command as its child), so a stopped test run or build kept running and the task waited for it. Groups still running when AgentDesk exits are ended too. Closing the terminal window now stops AgentDesk the same way as Ctrl+C.
 
 ## 1.7.0 (2026-11-29)
 
