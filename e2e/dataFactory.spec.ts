@@ -47,6 +47,26 @@ test("every Data factory tab opens by address and shows its own text", async ({ 
   expect(problems).toEqual([]);
 });
 
+test("data rules: Input and Output are tall and Disable sits on the rule's name line", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page);
+  const main = page.getByRole("main");
+  await page.goto("/#/data-factory/1?tab=rules");
+  const input = main.getByRole("textbox", { name: "Input", exact: true });
+  const output = main.getByRole("textbox", { name: "Output", exact: true });
+  await expect(input).toBeVisible();
+  for (const box of [input, output]) {
+    const b = await box.boundingBox();
+    expect(b!.height).toBeGreaterThanOrEqual(900 * 0.4);
+  }
+  const rule = main.getByRole("region", { name: "Selected rule" });
+  const button = rule.getByRole("button", { name: /^(Disable|Enable)$/ });
+  await expect(button).toBeVisible();
+  const heading = await rule.locator("[data-slot=card-title]").boundingBox();
+  const b = await button.boundingBox();
+  expect(Math.abs((b!.y + b!.height / 2) - (heading!.y + heading!.height / 2))).toBeLessThan(heading!.height);
+});
+
 test("the header tabs change the address and the selected tab", async ({ page }) => {
   await signIn(page);
   await page.goto("/#/data-factory/1?tab=datasets");
