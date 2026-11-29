@@ -9,7 +9,7 @@ import { bus, type AgentState } from "../bus.ts";
 import type { AgentRow, EngineRequest, EngineResult, TranscriptEntry } from "../engines/types.ts";
 import { resolveProvider, engineFor } from "../providers/index.ts";
 import {
-  ensureProjectCheckout, ensureWorktree, commitChanges, headSha, diffAgainstBase, projectHasRemote,
+  ensureProjectCheckout, ensureWorktree, catchUpWithBase, commitChanges, headSha, diffAgainstBase, projectHasRemote,
   pushAndOpenPr, prComment, mergeTask, removeWorktree, syncBranch, squashInto, ensureSprintWorktree, type ProjectRow,
 } from "./git.ts";
 import { runCommandLine, tail, type ShellKind } from "./shell.ts";
@@ -611,6 +611,11 @@ ${PLAN_WIKI_LINES.slice(1)}`;
       const { wt, branch } = await ensureWorktree(project, join(this.dataDir, "worktrees"), t.slug, false, sprint?.branch);
       t = this.updateTask(taskId, { branch, worktree: wt, status: "building" });
       if (sprint) await syncBranch(wt, sprint.branch);
+      else {
+        // ensureWorktree fetched just now, so origin/<base> is current.
+        const ahead = await catchUpWithBase(wt, remote ? `origin/${project.base_branch}` : project.base_branch);
+        if (ahead) this.log(taskId, `Brought ${branch} up to date with ${project.base_branch} (${ahead} new commit${ahead === 1 ? "" : "s"}); it had no commits of its own.`);
+      }
 
       for (const cmd of setup) {
         this.log(taskId, `$ ${cmd}`);
