@@ -30,7 +30,9 @@ async function waitFor<T>(fn: () => T | undefined, ms = 15000): Promise<T> {
   }
 }
 
-describe("pipeline", () => {
+// These tests start git hundreds of times, and on Windows a busy machine can push one past vitest's 5 s default although
+// nothing is wrong. So this file, and only on Windows, allows 15 s per test.
+describe("pipeline", { timeout: process.platform === "win32" ? 15_000 : 5_000 }, () => {
   let data: string, repo: string, ctx: Awaited<ReturnType<typeof buildApp>>, cookie: string;
   let script: (req: EngineRequest) => EngineResult;
   const calls: string[] = [];
