@@ -94,7 +94,7 @@ Full text in `docs/standards.md`; decisions (Settled / Known and open) in `docs/
 - **Base ref:** new branches start from `baseRef`, diffs and logs compare with `comparisonRef` (`orchestrator/git.ts`); never write `origin/<base>` by hand.
 - **Git safety:** agents work in worktrees; the user's own checkout is not touched. Only branches this tool created (`task/...`) are deleted on a remote. Commands outside an agent's allow-list need the user's approval.
 - **Tests that call the API** need a `host: localhost` header and a session cookie from `POST /api/auth/setup` (username of 3+ characters). Replace the engine with `engineOverride.engine`. See `test/pipeline.test.ts` and `test/scrum.test.ts`.
-- **Git in tests on Windows:** `server/vitest.config.ts` loads `test/realGit.ts`, which puts the real `git.exe` ahead of the launcher on `PATH`. Tests that start git are slow there. The one agreed exception is `test/pipeline.test.ts`, which allows 15 s per test on Windows; do not raise other test timeouts to hide slowness.
+- **Git in tests on Windows:** `server/vitest.config.ts` loads `test/realGit.ts`, which puts the real `git.exe` ahead of the launcher on `PATH`. It also runs at most 8 test workers there. Tests that start git are slow there. The one agreed exception is `test/pipeline.test.ts`, which allows 15 s per test on Windows; do not raise other test timeouts to hide slowness.
 - **UI changes:** check with a real browser (Playwright is fine) in demo mode; type checks do not show layout problems.
 - **Keep the repo generic:** no customer, employer or other-product names in code, docs, tests or commit messages.
 - Update README.md (user manual, including the Design choices section) and this file in the same change when a concept moves.
