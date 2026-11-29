@@ -24,6 +24,7 @@
 - After a task is merged, the project's other approved tasks get the new base branch merged in and are checked against the merged code, one at a time. While a task is checked it shows as verifying: **Stop** ends it, and Merge and Discard wait. The verify commands pass: approved again (and pushed, when AgentDesk pushes approved branches). A check fails: Needs attention with the failure as feedback, so Retry fixes it. A conflict, checks that cannot run, or Stop: the branch is left as it was, and the chat says why after a conflict or a check that cannot run. Sprint tasks are not affected.
 - Chat: when the last task of a plan is merged, the chat names the next step (the planner gives it with its tasks), links the Road map page, and offers a **Plan next step** button that puts the request into the message box; you send it. Until then, each merge lists the plan's tasks that are still open. With the project wiki off, the Road map page is not linked and the planner is not told to keep it.
 - Projects: "After-build commands" run by AgentDesk after each build round, before the commit, and what they change is committed with the round (inside the task's paths). For work developers are not allowed to do, such as refreshing a lockfile (`npm install --package-lock-only`). The developer is told they run; a failing one stops the task with its output.
+- Demo: the developers Orbit and Comet have a specialty (frontend, backend), so agent pickers and the team editor show it. A new or reset demo (`npm run demo:reset`) gets it.
 
 ## 1.7.0 (2026-11-29)
 
