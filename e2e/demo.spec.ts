@@ -60,12 +60,12 @@ test("settings shows the chat history window", async ({ page }) => {
   await expect(summary).toBeVisible();
   await expect(page.getByText(/small model is enough/)).toBeVisible();
   await summary.click();
-  await page.getByRole("option", { name: "Orbit (developer)" }).click();
-  await expect(summary).toContainText("Orbit (developer)");
+  await page.getByRole("option", { name: "Orbit (developer · frontend)" }).click();
+  await expect(summary).toContainText("Orbit (developer · frontend)");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Saved")).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("Agent for chat summaries")).toContainText("Orbit (developer)");
+  await expect(page.getByLabel("Agent for chat summaries")).toContainText("Orbit (developer · frontend)");
   await page.getByLabel("Agent for chat summaries").click();
   await page.getByRole("option", { name: "The planner" }).click();
   await page.getByRole("button", { name: "Save" }).click();

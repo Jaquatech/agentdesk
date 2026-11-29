@@ -15,8 +15,8 @@ export const DEMO_MODEL = "demo-model";
 
 const AGENTS = [
   { name: "Nova", role: "planner" },
-  { name: "Orbit", role: "worker" },
-  { name: "Comet", role: "worker" },
+  { name: "Orbit", role: "worker", specialty: "frontend" },
+  { name: "Comet", role: "worker", specialty: "backend" },
   { name: "Sentinel", role: "reviewer" },
 ] as const;
 
@@ -43,7 +43,7 @@ export function seedDemo(db: DB, dataDir: string): boolean {
     VALUES (@name, @role, @provider_id, @model, @context, @allowed_tools, @ask_approval)`);
   const ids = AGENTS.map((a) => Number(insertAgent.run({
     name: a.name, role: a.role, provider_id: providerId, model: DEMO_MODEL,
-    context: ROLE_TEMPLATES[a.role], allowed_tools: JSON.stringify(a.role === "worker" ? DEFAULT_WORKER_TOOLS : []), ask_approval: a.name === "Orbit" ? 0 : 1,
+    context: `${"specialty" in a ? `Specialty: ${a.specialty}\n\n` : ""}${ROLE_TEMPLATES[a.role]}`, allowed_tools: JSON.stringify(a.role === "worker" ? DEFAULT_WORKER_TOOLS : []), ask_approval: a.name === "Orbit" ? 0 : 1,
   }).lastInsertRowid));
   const teamId = Number(db.prepare("INSERT INTO teams (name, description, planner_id, reviewer_id) VALUES ('Mission Control', 'The Red Dust Gadgets crew (scripted, no model)', ?, ?)").run(ids[0], ids[3]).lastInsertRowid);
   for (const id of ids) db.prepare("INSERT INTO team_members (team_id, agent_id) VALUES (?, ?)").run(teamId, id);
