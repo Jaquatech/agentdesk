@@ -2,8 +2,8 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ClaudeCliEngine } from "../src/engines/claudeCli.ts";
-import type { EngineRequest } from "../src/engines/types.ts";
+import { ClaudeCliEngine, cliAllowedTools } from "../src/engines/claudeCli.ts";
+import { DEFAULT_WORKER_TOOLS, type EngineRequest } from "../src/engines/types.ts";
 
 let base: string;
 let program: string;
@@ -54,6 +54,38 @@ async function run(cwd: string, mode: "read" | "write" = "write") {
   expect(res.ok).toBe(true);
   return JSON.parse(readFileSync(outFile, "utf8")) as { args: string[]; stdin: string };
 }
+
+describe("what Claude Code gets pre-approved", () => {
+  it("passes nothing in read mode", () => {
+    expect(cliAllowedTools("read", ["Read", "Bash(git diff:*)"])).toEqual([]);
+  });
+
+  it("drops file tools and plain git reads from the default list", () => {
+    const list = cliAllowedTools("write", DEFAULT_WORKER_TOOLS);
+    expect(list).toContain("TodoWrite");
+    expect(list).toContain("Bash(npm test:*)");
+    for (const gone of ["Read", "Edit", "Write", "Glob", "Grep", "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)", "Bash(ls:*)"]) {
+      expect(list).not.toContain(gone);
+    }
+  });
+
+  it("keeps the user's own narrower rules", () => {
+    expect(cliAllowedTools("write", ["Read(*)", " Edit ", "Read(~/notes/**)", "Bash(git:*)", "Bash(git diff --stat)", "Bash(git show *)", "Bash(ls)"]))
+      .toEqual(["Read(~/notes/**)", "Bash(git:*)", "Bash(git diff --stat)"]);
+  });
+
+  it("read mode: args does not contain --allowedTools", async () => {
+    const seen = await run(folder("allowed-read"), "read");
+    expect(seen.args).not.toContain("--allowedTools");
+  });
+
+  it("write mode: the default list has no bare file tool", async () => {
+    const seen = await run(folder("allowed-write"), "write");
+    const value = seen.args[seen.args.indexOf("--allowedTools") + 1];
+    expect(value).toContain("Bash(npm test:*)");
+    expect(value).not.toMatch(/(^|,)(Read|Edit|Write|Glob|Grep)(,|$)/);
+  });
+});
 
 describe("Claude CLI ignores the repository's own settings", () => {
   for (const mode of ["read", "write"] as const) {

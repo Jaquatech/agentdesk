@@ -16,7 +16,7 @@ import { splitChain, needsShell } from "../src/orchestrator/shell.ts";
 import { pathAllowed } from "../src/orchestrator/git.ts";
 import { parseAllowedTools } from "../src/engines/types.ts";
 import { lastJsonBlock, takeWikiFromSummary, CLAUDE_WIKI_INSTRUCTIONS } from "../src/engines/claudeCli.ts";
-import { normalizePlan } from "../src/orchestrator/orchestrator.ts";
+import { normalizePlan, normalizeSuggestions } from "../src/orchestrator/orchestrator.ts";
 import { dropCircularAfter, unmergedDependency } from "../src/orchestrator/overlap.ts";
 import { Vault, hashPassword, verifyPassword } from "../src/crypto.ts";
 
@@ -150,6 +150,13 @@ describe("structured output", () => {
   it("normalizes plan slugs and drops empty tasks", () => {
     const p = normalizePlan({ reply: "r", tasks: [{ title: "Fix Login!", spec: "x" }, { slug: "fix-login", spec: "y" }, { title: "empty", spec: " " }] }, []);
     expect(p.tasks.map((t) => t.slug)).toEqual(["fix-login", "fix-login-2"]);
+  });
+  it("keeps at most three suggested replies, each with a label and a message", () => {
+    expect(normalizeSuggestions(undefined)).toEqual([]);
+    expect(normalizeSuggestions([{ message: "Retry the login task" }, null, "text", { label: "x", message: "" }])).toEqual([{ label: "Retry the login task", message: "Retry the login task" }]);
+    const many = ["a", "b", "c", "d"].map((m) => ({ label: m.toUpperCase(), message: m }));
+    expect(normalizeSuggestions([...many, many[0]]).map((s) => s.message)).toEqual(["a", "b", "c"]);
+    expect(normalizeSuggestions([{ label: "L".repeat(80), message: "m" }])[0].label).toHaveLength(60);
   });
   it("keeps a task's after list as slugs, and the slug it was written with", () => {
     const p = normalizePlan({ reply: "r", tasks: [{ slug: "api", spec: "x" }, { slug: "Web UI", spec: "y", after: ["API", " "] }] }, ["api"]);

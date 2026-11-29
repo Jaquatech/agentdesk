@@ -105,10 +105,16 @@ export const PLAN_TOOL: ToolDef = {
         },
       },
       merge: { type: "array", items: { type: "string" }, description: "slugs of approved tasks the user asked to merge" },
+      start: { type: "array", items: { type: "string" }, description: "slugs of proposed tasks (any chat of this project) the user asked to run" },
       retry: {
         type: "array",
         description: "earlier tasks (any chat of this project) the user asked to run again; optionally with another developer",
         items: { type: "object", required: ["slug"], properties: { slug: { type: "string" }, worker: { type: "string" } } },
+      },
+      suggestions: {
+        type: "array",
+        description: "0-3 replies the user is likely to send next, shown as buttons that put `message` into the message box for the user to send",
+        items: { type: "object", required: ["label", "message"], properties: { label: { type: "string", description: "button text, 2-5 words" }, message: { type: "string", description: "the chat message the button puts into the box" } } },
       },
       journal: {
         type: "array", items: { type: "string" },
