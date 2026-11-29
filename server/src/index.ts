@@ -95,6 +95,7 @@ async function main() {
   const stop = async () => { await app.close(); process.exit(0); };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
+  process.on("SIGHUP", stop); // closing the terminal: end the agents' process groups too
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

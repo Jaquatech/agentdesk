@@ -12,6 +12,7 @@
 - Tasks of one project that start at the same moment no longer fail with "could not lock config file .git/config": task branches are created with `--no-track`, so git writes nothing to the shared config (and a task branch no longer tracks the base branch) (#103).
 - Chat: a long message no longer grows the input box past the window. The box stops at 40% of the window height and scrolls, so the conversation and the Send button stay on screen.
 - A task branch with no commits of its own (a retry after an early failure, or a task started while another was merging) is moved to the newest base branch before the round starts, so the developer no longer works on code that misses merged tasks. A branch with its own commits or uncommitted changes is left as it is. The task log says when it happened.
+- macOS and Linux: Stop and command timeouts now end everything a setup, verify or agent command started. Each command runs in its own process group; before, only the shell was ended (macOS bash 3.2 keeps the command as its child), so a stopped test run or build kept running and the task waited for it. Groups still running when AgentDesk exits are ended too. Closing the terminal window now stops AgentDesk the same way as Ctrl+C.
 
 ### Added
 
