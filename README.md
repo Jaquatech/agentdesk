@@ -329,7 +329,7 @@ The Data factory tests models on your own cases: you import a file of questions,
 
 | Provider type | How the agent works |
 |---|---|
-| Claude Code CLI | `claude -p --output-format stream-json` in the worktree, with the agent's allowed tools (`Read`, `Edit`, `Bash(npm test:*)`, …). Uses the provider's key if set, else your Claude Code sign-in. Cost comes from the CLI. The wiki in the prompt is the index plus the Overview page, because this engine has no read_wiki tool. |
+| Claude Code CLI | `claude -p --output-format stream-json` in the worktree, with the agent's allowed commands (`Bash(npm test:*)`, …). Uses the provider's key if set, else your Claude Code sign-in. Cost comes from the CLI. The wiki in the prompt is the index plus the Overview page, because this engine has no read_wiki tool. |
 | Anthropic / OpenAI-compatible / Ollama | Built-in tool loop: `list_files`, `read_file`, `search`, `read_wiki`, `search_wiki`, `write_file`, `edit_file`, `write_wiki`, `run_command`, then a final tool. See **Permissions** below. Cost = tokens × the model's price (Usage & billing → Model prices). |
 
 Those API agents send **Max answer tokens** with each model call (the agent form, beside Thinking; default 32 000).
@@ -402,7 +402,11 @@ Agents never get a free hand. Every rule below is enforced by the server, not by
 6. **Agents never touch git.** AgentDesk commits; it pushes approved branches only when *Settings → Push approved
    branches* is on (never in demo mode); merging needs your **Merge** button (or the Merge button the planner offers
    in chat). **Discard branch** deletes only branches named `task/…`.
-7. **Claude Code CLI agents** get the same allowed list via `--allowedTools`. Headless Claude Code cannot stop to
+7. **Claude Code CLI agents** get the same allowed list via `--allowedTools`, without the file tools and without the
+   plain `git diff/log/show/status` and `ls` rules. Claude Code's own checks then keep file tools inside the working
+   folder (and the chat's attachment folder for the planner) and run those commands only in their read-only form;
+   planners and reviewers get nothing pre-approved. Commands the agent is allowed to run (such as `npm` or `python`)
+   are not sandboxed and can reach other files. Headless Claude Code cannot stop to
    ask, so anything outside the list is refused, and each refused call is shown in red in the task's Activity.
    They read your own user settings only (`--setting-sources user`, so your user-level allow rules and hooks still
    apply). A repository's settings, hooks, skills and `.mcp.json` are ignored, and no MCP server is connected, your own included (`--strict-mcp-config`). Its `CLAUDE.md`
