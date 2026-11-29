@@ -23,17 +23,20 @@ export function RuleDetail({ item, entries, onToggle, onEdit, onDelete }: {
   const count = entries?.length ?? 0;
   const canEdit = item.kind !== "default";
   return (
-    <Card className="shrink-0" role="region" aria-label="Selected rule">
+    <Card size="sm" className="shrink-0" role="region" aria-label="Selected rule">
       <CardHeader>
-        <CardTitle className="break-words">{item.name}</CardTitle>
-        <CardDescription>{KIND[item.kind]}</CardDescription>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <CardTitle className="min-w-0 break-words">{item.name}</CardTitle>
+          <div className="flex flex-wrap items-center gap-2">
+            <RuleState on={item.on} className="text-sm" />
+            <Button size="sm" variant="outline" onClick={() => onToggle(!item.on)}>{item.on ? "Disable" : "Enable"}</Button>
+            {canEdit && <Button size="sm" aria-label={`Edit ${item.name}`} disabled={!entries && !item.own} onClick={onEdit}>Edit</Button>}
+            {canEdit && item.own && <Button size="sm" variant="destructive" aria-label={`Delete ${item.name}`} onClick={onDelete}>Delete</Button>}
+          </div>
+        </div>
+        <CardDescription>{KIND[item.kind]} · Becomes <code>{placeholder}</code></CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4 text-sm">
-      <div className="flex flex-wrap items-center gap-3">
-        <RuleState on={item.on} className="text-sm" />
-        <Button size="sm" variant="outline" onClick={() => onToggle(!item.on)}>{item.on ? "Disable" : "Enable"}</Button>
-      </div>
-      <p className="text-xs text-muted-foreground">Becomes <code>{placeholder}</code></p>
+      <CardContent className="flex flex-col gap-3 text-sm">
       {item.builtin && (
         <>
           <p>{item.builtin.description}</p>
@@ -59,12 +62,6 @@ export function RuleDetail({ item, entries, onToggle, onEdit, onDelete }: {
           </div>
           <p>Ignore case: {item.own.ignore_case ? "yes" : "no"}</p>
         </>
-      )}
-      {canEdit && (
-        <div className="flex gap-2">
-          <Button aria-label={`Edit ${item.name}`} disabled={!entries && !item.own} onClick={onEdit}>Edit</Button>
-          {item.own && <Button variant="destructive" aria-label={`Delete ${item.name}`} onClick={onDelete}>Delete</Button>}
-        </div>
       )}
       </CardContent>
     </Card>

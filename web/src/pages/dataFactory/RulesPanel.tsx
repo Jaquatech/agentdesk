@@ -119,7 +119,7 @@ export function RulesPanel({ projectId }: { projectId: number }) {
         ))}
       </nav>
 
-      <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-auto p-6">
+      <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-auto p-4">
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <TryRules
           projectId={projectId}
