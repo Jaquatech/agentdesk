@@ -119,6 +119,13 @@ export function resetChatDrafts() {
   memory.clear();
 }
 
+/** The message box after the user picks a suggested reply: added under what is already typed, never twice. */
+export function withSuggestion(text: string, message: string): string {
+  const typed = text.trimEnd();
+  if (!typed) return message;
+  return typed.includes(message) ? text : `${typed}\n${message}`;
+}
+
 /** Merge lists the way chat live events do. Messages are only added; tasks are replaced by id. */
 export function mergeById<T extends { id: number }>(prev: readonly T[], incoming: readonly T[], replace: boolean): T[] {
   const out = [...prev];
