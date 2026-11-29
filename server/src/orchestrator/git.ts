@@ -56,7 +56,9 @@ export async function ensureWorktree(p: ProjectRow, worktreeRoot: string, slug: 
       if (!(await gitOk(p.path, "rev-parse", "--verify", "--quiet", `${from}^{commit}`))) {
         throw new Error(`The base branch \`${p.base_branch}\` has no commits. Make an initial commit, then retry.`);
       }
-      await git(p.path, "worktree", "add", "-b", branch, wt, from);
+      // --no-track: a task branch must not track the base branch, and setting that up writes .git/config,
+      // which fails with "could not lock config file" when several tasks of a project start at once.
+      await git(p.path, "worktree", "add", "--no-track", "-b", branch, wt, from);
     }
   }
   return { wt, branch };

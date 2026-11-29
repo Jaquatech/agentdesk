@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
 import { catchUpWithBase } from "../src/orchestrator/git.ts";
 
@@ -14,7 +14,7 @@ function repoWithTaskBranch() {
   writeFileSync(join(repo, "a.txt"), "1");
   run(repo, "add", ".");
   run(repo, "commit", "-q", "-m", "one");
-  const wt = join(repo, "..", `${repo.split("/").pop()}-wt`);
+  const wt = join(repo, "..", `${basename(repo)}-wt`);
   run(repo, "worktree", "add", "-q", "-b", "task/x", wt, "main");
   // Newer work reaches main after the task branch was made.
   writeFileSync(join(repo, "b.txt"), "2");
