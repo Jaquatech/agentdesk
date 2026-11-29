@@ -27,6 +27,42 @@ async function hasRemote(cwd: string): Promise<boolean> {
   return (await runProgram("git", ["remote", "get-url", "origin"], { cwd })).code === 0;
 }
 
+const hasCommit = (cwd: string, ref: string) => gitOk(cwd, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`);
+
+/**
+ * Where new branches start. A local-folder project merges into its local base branch, which can be ahead of
+ * origin/<base>; so the start is whichever of the two has everything. Does not fetch. `diverged`: both have own commits
+ * (local is used).
+ */
+export async function baseRef(p: ProjectRow): Promise<{ ref: string; diverged: boolean }> {
+  const base = p.base_branch;
+  const upstream = `origin/${base}`;
+  if (!(await hasRemote(p.path)) || !(await hasCommit(p.path, upstream))) return { ref: base, diverged: false };
+  if (p.source !== "local") return { ref: upstream, diverged: false };
+  if (!(await hasCommit(p.path, base))) return { ref: upstream, diverged: false };
+  if (await gitOk(p.path, "merge-base", "--is-ancestor", upstream, base)) return { ref: base, diverged: false };
+  if (await gitOk(p.path, "merge-base", "--is-ancestor", base, upstream)) return { ref: upstream, diverged: false };
+  return { ref: base, diverged: true };
+}
+
+/**
+ * What to compare a branch with for a diff or log: the preferred base, or the other of base / upstream when that
+ * leaves fewer commits (the preferred base moved after the branch was made).
+ */
+export async function comparisonRef(p: ProjectRow, wt: string, head = "HEAD"): Promise<string> {
+  const first = (await baseRef(p)).ref;
+  const upstream = `origin/${p.base_branch}`;
+  const candidates = [first, first === p.base_branch ? upstream : p.base_branch];
+  let best = "";
+  let bestCount = Infinity;
+  for (const c of candidates) {
+    if (!(await hasCommit(wt, c))) continue;
+    const n = Number(await git(wt, "rev-list", "--count", `${c}..${head}`).catch(() => ""));
+    if (Number.isFinite(n) && n < bestCount) { best = c; bestCount = n; }
+  }
+  return best || p.base_branch;
+}
+
 /** Makes sure the project folder exists; GitHub / Azure DevOps projects are cloned on first use. */
 export async function ensureProjectCheckout(p: ProjectRow): Promise<void> {
   if (existsSync(join(p.path, ".git"))) return;
@@ -52,11 +88,13 @@ export async function ensureWorktree(p: ProjectRow, worktreeRoot: string, slug: 
     await git(p.path, "worktree", "prune");
     if (branchExists && !fresh) await git(p.path, "worktree", "add", wt, branch);
     else {
-      const from = startPoint ?? (remote ? `origin/${p.base_branch}` : p.base_branch);
+      const from = startPoint ?? (await baseRef(p)).ref;
       if (!(await gitOk(p.path, "rev-parse", "--verify", "--quiet", `${from}^{commit}`))) {
         throw new Error(`The base branch \`${p.base_branch}\` has no commits. Make an initial commit, then retry.`);
       }
-      await git(p.path, "worktree", "add", "-b", branch, wt, from);
+      // --no-track: a task branch must not track the base branch, and setting that up writes .git/config,
+      // which fails with "could not lock config file" when several tasks of a project start at once.
+      await git(p.path, "worktree", "add", "--no-track", "-b", branch, wt, from);
     }
   }
   return { wt, branch };
@@ -68,7 +106,7 @@ export async function ensureWorktree(p: ProjectRow, worktreeRoot: string, slug: 
 export async function createSprintBranch(p: ProjectRow, branch: string) {
   const remote = await hasRemote(p.path);
   if (remote) await git(p.path, "fetch", "origin", "--quiet").catch(() => "");
-  const from = remote && (await gitOk(p.path, "rev-parse", "--verify", "--quiet", `origin/${p.base_branch}`)) ? `origin/${p.base_branch}` : p.base_branch;
+  const from = (await baseRef(p)).ref;
   if (await gitOk(p.path, "rev-parse", "--verify", "--quiet", branch)) throw new Error(`Branch ${branch} already exists`);
   await git(p.path, "branch", branch, from);
 }
@@ -95,6 +133,36 @@ export async function syncBranch(wt: string, from: string) {
   }
 }
 
+/**
+ * A task branch with no commits of its own and no uncommitted changes, made before newer work reached the base
+ * (a retry, or a task started while another was merging): moves it to the base so the round starts from the
+ * current code. A branch with its own commits is left alone. Returns how many commits it moved forward (0 = nothing).
+ */
+export async function catchUpWithBase(wt: string, base: string): Promise<number> {
+  if (!(await gitOk(wt, "rev-parse", "--verify", "--quiet", `${base}^{commit}`))) return 0;
+  if (!(await gitOk(wt, "merge-base", "--is-ancestor", "HEAD", base))) return 0; // own commits, or diverged
+  const behind = Number(await git(wt, "rev-list", "--count", `HEAD..${base}`)) || 0;
+  if (!behind || (await git(wt, "status", "--porcelain")).trim()) return 0;
+  await git(wt, "merge", "--ff-only", "--quiet", base);
+  return behind;
+}
+
+/**
+ * Merges the base into an approved task branch after other work was merged, so its pull request stays mergeable.
+ * Clean: commits the merge and returns how many base commits came in. Conflict: aborts (the branch is as before)
+ * and returns the conflicting files. Already up to date: { merged: 0, conflicts: [] }.
+ */
+export async function mergeBaseInto(wt: string, base: string): Promise<{ merged: number; conflicts: string[] }> {
+  if (!(await gitOk(wt, "rev-parse", "--verify", "--quiet", `${base}^{commit}`))) return { merged: 0, conflicts: [] };
+  if (await gitOk(wt, "merge-base", "--is-ancestor", base, "HEAD")) return { merged: 0, conflicts: [] };
+  const merged = Number(await git(wt, "rev-list", "--count", `HEAD..${base}`)) || 0;
+  const r = await runProgram("git", ["-c", "user.name=AgentDesk", "-c", "user.email=agentdesk@localhost", "merge", "--no-edit", base], { cwd: wt, timeoutMs: 120_000 });
+  if (r.code === 0) return { merged, conflicts: [] };
+  const conflicts = (await runProgram("git", ["diff", "--name-only", "--diff-filter=U"], { cwd: wt })).stdout.trim().split("\n").filter(Boolean);
+  await runProgram("git", ["merge", "--abort"], { cwd: wt });
+  return { merged: 0, conflicts: conflicts.length ? conflicts : ["(unknown)"] };
+}
+
 /** Squash-merges an approved task branch into the sprint worktree. Returns false when it conflicts (nothing is changed). */
 export async function squashInto(sprintWt: string, taskBranch: string, message: string): Promise<{ ok: boolean; conflicts: string[] }> {
   const r = await runProgram("git", ["merge", "--squash", taskBranch], { cwd: sprintWt, timeoutMs: 120_000 });
@@ -109,9 +177,8 @@ export async function squashInto(sprintWt: string, taskBranch: string, message: 
   return { ok: true, conflicts: [] };
 }
 
-export async function branchLog(p: ProjectRow, branch: string, base: string) {
-  const remote = await hasRemote(p.path);
-  const ref = remote && (await gitOk(p.path, "rev-parse", "--verify", "--quiet", `origin/${base}`)) ? `origin/${base}` : base;
+export async function branchLog(p: ProjectRow, branch: string) {
+  const ref = await comparisonRef(p, p.path, branch);
   return git(p.path, "log", "--format=%h %s", `${ref}..${branch}`).catch(() => "");
 }
 
@@ -190,8 +257,7 @@ export async function headSha(wt: string, short = true) {
   return git(wt, "rev-parse", ...(short ? ["--short"] : []), "HEAD");
 }
 
-export async function diffAgainstBase(wt: string, base: string, remote: boolean) {
-  const ref = remote ? `origin/${base}` : base;
+export async function diffAgainstBase(wt: string, ref: string) {
   return git(wt, "diff", "--stat", `${ref}...HEAD`);
 }
 
@@ -203,6 +269,11 @@ function bodyFile(text: string) {
   const f = join(tmpdir(), `agentdesk-pr-${Date.now()}-${Math.random().toString(36).slice(2)}.md`);
   writeFileSync(f, text, "utf8");
   return f;
+}
+
+/** Pushes a task branch that already has a pull request (no-op without a remote). */
+export async function pushBranch(p: ProjectRow, wt: string, branch: string) {
+  if (await hasRemote(p.path)) await git(wt, "push", "origin", branch);
 }
 
 /** Pushes the branch and opens (or comments on) a pull request. Returns the PR URL when known. */
