@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { existsSync } from "node:fs";
 import type { DB } from "../db.ts";
 import { getSettings, historyWindow, json } from "../db.ts";
 import { pickAgent, pickPlanner, teamAgents, teamOfChat, team } from "../teams.ts";
@@ -9,8 +10,8 @@ import { bus, type AgentState } from "../bus.ts";
 import type { AgentRow, EngineRequest, EngineResult, TranscriptEntry } from "../engines/types.ts";
 import { resolveProvider, engineFor } from "../providers/index.ts";
 import {
-  ensureProjectCheckout, ensureWorktree, catchUpWithBase, commitChanges, headSha, diffAgainstBase, baseRef, comparisonRef,
-  pushAndOpenPr, prComment, mergeTask, removeWorktree, syncBranch, squashInto, ensureSprintWorktree, type ProjectRow,
+  ensureProjectCheckout, ensureWorktree, catchUpWithBase, commitChanges, headSha, diffAgainstBase, baseRef, comparisonRef, projectHasRemote,
+  git, pushAndOpenPr, pushBranch, mergeBaseInto, prComment, mergeTask, removeWorktree, syncBranch, squashInto, ensureSprintWorktree, type ProjectRow,
 } from "./git.ts";
 import { runCommandLine, tail, type ShellKind } from "./shell.ts";
 import { loadForPrompt, storeImageNotes, type AttachmentRow, type PromptAttachments } from "../attachments.ts";
@@ -45,6 +46,9 @@ export type TaskStatus = "proposed" | "queued" | "building" | "verifying" | "rev
  */
 export class Orchestrator {
   private running = new Map<number, AbortController>();
+  /** Bringing approved tasks up to date after a merge: one merge at a time, so each task gets all of them. */
+  private refreshes: Promise<void> = Promise.resolve();
+  private stopped = false;
   private busyAgents = new Set<number>();
   private planning = new Set<number>();
   /** Steps of runs still in progress (the stored transcript is written when a run ends). */
@@ -84,6 +88,7 @@ export class Orchestrator {
 
   stop() {
     clearInterval(this.tickTimer);
+    this.stopped = true;
     for (const c of this.running.values()) c.abort();
   }
 
@@ -921,7 +926,94 @@ ${PLAN_WIKI_LINES.slice(1)}`;
     const result = await mergeTask(project, t.worktree, t.branch, msg);
     if (!result.startsWith("Complete")) this.updateTask(taskId, { status: "merged" });
     this.postMessage(t.chat_id, "event", `**${t.title}**: ${result}.`);
+    if (!result.startsWith("Complete") && !t.sprint_id) {
+      this.refreshes = this.refreshes.then(() => this.refreshApproved(project, t)).catch((err) => {
+        if (!this.stopped) this.postMessage(t.chat_id, "event", `Bringing the other approved tasks up to date failed: ${(err as Error).message}`);
+      });
+    }
     return result;
+  }
+
+  /**
+   * After a merge, the project's other approved tasks get the new base merged in, so their pull requests stay
+   * mergeable and are checked against the merged code. While a task is checked it is `verifying` and counts as
+   * running, so Merge and Discard are refused and Stop ends it. Clean and the checks pass: approved again (and pushed
+   * when AgentDesk pushes). A check fails: Needs attention with the failure as feedback (Retry fixes it). A conflict,
+   * checks that cannot run, or Stop: the branch is left as it was.
+   */
+  private async refreshApproved(project: ProjectRow, merged: TaskRow) {
+    const ids = (this.db.prepare(`SELECT id FROM tasks WHERE project_id = ? AND status = 'approved' AND sprint_id IS NULL AND id != ? ORDER BY id`)
+      .all(project.id, merged.id) as { id: number }[]).map((r) => r.id);
+    if (!ids.length || this.stopped) return;
+    if (await projectHasRemote(project)) await git(project.path, "fetch", "origin", "--quiet").catch(() => "");
+    const base = (await baseRef(project)).ref;
+    for (const id of ids) {
+      if (this.stopped) return;
+      const task = this.task(id); // it may have been merged or discarded while earlier ones were checked
+      if (task.status !== "approved" || !task.worktree || !existsSync(task.worktree) || this.running.has(id)) continue;
+      const ctrl = new AbortController();
+      this.running.set(id, ctrl);
+      try {
+        await this.refreshTask(project, task, merged, base, ctrl.signal);
+      } catch (err) {
+        if (this.stopped) return;
+        if (!ctrl.signal.aborted) this.updateTask(id, { status: "approved" });
+        this.postMessage(task.chat_id, "event", `Bringing **${task.title}** up to date failed: ${(err as Error).message}`);
+      } finally {
+        this.running.delete(id);
+      }
+      if (!this.stopped) this.tick();
+    }
+  }
+
+  private async refreshTask(project: ProjectRow, t: TaskRow, merged: TaskRow, base: string, signal: AbortSignal) {
+    const say = (text: string) => this.postMessage(t.chat_id, "event", text);
+    this.updateTask(t.id, { status: "verifying" });
+    const before = await headSha(t.worktree, false);
+    const putBack = () => git(t.worktree, "reset", "--keep", before);
+    const r = await mergeBaseInto(t.worktree, base);
+    const verify = json.parse<string[]>(project.verify, []);
+    const worker = this.agent(t.worker_id);
+    let failure = "", problem: string | undefined;
+    try {
+      if (r.merged && !signal.aborted) {
+        this.log(t.id, `Merged ${r.merged} new commit${r.merged === 1 ? "" : "s"} of ${project.base_branch} into ${t.branch} after ${merged.title} was merged.`);
+        if (verify.length && !worker) problem = "the task's developer no longer exists";
+        else if (verify.length && worker) {
+          ({ failure, setupProblem: problem } = await this.runChecks(t.id, t.chat_id, worker, t.round, verify, (project.shell || "auto") as ShellKind, t.worktree, signal, project));
+        }
+      }
+    } catch (err) {
+      if (r.merged && !this.stopped) await putBack(); // never leave an unchecked merge on an approved branch
+      throw err;
+    }
+    if (this.stopped) return;
+    if (signal.aborted) { // Stop: the task is already cancelled
+      if (r.merged) await putBack();
+      return;
+    }
+    if (r.conflicts.length) {
+      this.updateTask(t.id, { status: "approved" });
+      say(`**${t.title}** conflicts with **${merged.title}**, which was just merged (${r.conflicts.join(", ")}). Its branch is unchanged; resolve the conflict before merging it.`);
+      return;
+    }
+    if (problem) {
+      await putBack();
+      this.updateTask(t.id, { status: "approved" });
+      say(`**${t.title}** was not checked against **${merged.title}**: ${problem.replace(/\.$/, "")}. Its branch is unchanged. This is not a code problem; see the project settings.`);
+      return;
+    }
+    if (failure) {
+      this.updateTask(t.id, { status: "needs_attention", error: `Checks fail after merging ${project.base_branch}`, feedback: `After ${merged.title} was merged into ${project.base_branch} and merged into this branch, a check fails. Fix it:\n\n${failure}` });
+      say(`**${t.title}** no longer passes its checks with **${merged.title}** merged. Retry it so the developer can fix that.`);
+      return;
+    }
+    // Only a branch AgentDesk has pushed itself (it has a pull request), and only while pushing is switched on.
+    if (r.merged && t.pr_url && getSettings(this.db).push_and_pr === "true" && process.env.AGENTDESK_DEMO !== "1") {
+      await pushBranch(project, t.worktree, t.branch);
+    }
+    this.updateTask(t.id, { status: "approved" });
+    if (r.merged) say(`**${t.title}** is up to date with **${merged.title}**${verify.length ? " and its checks still pass" : ""}.`);
   }
 
   async discard(taskId: number) {

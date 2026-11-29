@@ -241,6 +241,9 @@ chat message → planner (read-only) → tasks (proposed) → Run plan
   A local project with a remote starts new tasks and sprints from your local base branch when it has commits origin
   lacks, from `origin/<base>` when yours is only behind, and from yours with a note in the task log when both moved. If
   "Push approved branches" is on, a pull request from such a task can also show local commits that are not pushed yet.
+- After a merge, the project's other approved tasks get the new base merged in and their checks run again, one at a
+  time (shown as *verifying*; **Stop** ends it). A task whose checks now fail needs attention; **Retry** fixes it. On a
+  conflict, or when the checks cannot run, the branch is left as it was and the chat says why. Not for sprint tasks.
 - Every agent call is recorded (model, turns, tokens, cost, log). Settings shows usage per agent.
 
 ## Attachments
