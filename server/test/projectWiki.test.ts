@@ -122,12 +122,14 @@ describe("project wiki switch", () => {
     const planOff = await ask("hello");
     expect(planOff.output?.name).toBe("submit_plan");
     expect(planOff.prompt).not.toContain(UPDATE_SENTENCE);
+    expect(planOff.prompt).not.toContain("Road map page");
     expect(JSON.stringify(planOff.output?.input_schema)).not.toContain('"wiki"');
     await waitFor(() => (ctx.orch.isPlanning(Number(chat.id)) ? undefined : true));
 
     await put(1);
     const planOn = await ask("hello again");
     expect(planOn.prompt).toContain(UPDATE_SENTENCE);
+    expect(planOn.prompt).toContain("keep the Road map page");
     expect(JSON.stringify(planOn.output?.input_schema)).toContain('"wiki"');
     await waitFor(() => (ctx.orch.isPlanning(Number(chat.id)) ? undefined : true));
 

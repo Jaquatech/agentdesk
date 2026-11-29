@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
-import { Building2, GitMerge, NotebookPen, Paperclip, RotateCcw, ListChecks, MessageSquare, Play, Send, Trash2, Pencil } from "lucide-react";
+import { Building2, GitMerge, Milestone, NotebookPen, Paperclip, RotateCcw, ListChecks, MessageSquare, Play, Send, Trash2, Pencil } from "lucide-react";
 import { ApiError, get, post, put, del, parseJson, uploadAttachment, useLiveEvents, useLoad, type Agent, type Chat, type Message, type Project, type Task, type Team } from "../api.ts";
 import { clearDraft, getDraft, mergeById, setDraft, withSuggestion } from "../lib/chatDraft.ts";
 import { agentLabel, specialty } from "../lib/agentLabel.ts";
@@ -390,6 +390,7 @@ function ChatView({ data, agents, planning, setPlanning, openTasks }: {
                     {plan.merge_ids?.length ? <ActionCard kind="merge" items={plan.merge_ids.map((id) => ({ id }))} agents={agents} /> : null}
                     {plan.start_ids?.length ? <ActionCard kind="start" items={plan.start_ids.map((id) => ({ id }))} agents={agents} /> : null}
                     {plan.retry?.length ? <ActionCard kind="retry" items={plan.retry} agents={agents} /> : null}
+                    {plan.next_step ? <NextStepCard step={plan.next_step} current={m.id > lastUserId && !planning} onPick={fillSuggestion} /> : null}
                     {plan.suggestions?.length && m.id > lastUserId && !planning ? <Suggestions items={plan.suggestions} onPick={fillSuggestion} /> : null}
                     {plan.journal?.length ? <div className="flex items-baseline gap-1.5 text-xs text-muted-foreground"><NotebookPen /> Noted for later chats: {plan.journal.join(" · ")}</div> : null}
                   </>;
@@ -477,7 +478,33 @@ function PlanCard({ tasks, allTasks, agents, messageId, onEdit, openTasks }: {
   );
 }
 
-type PlanExtras = { merge_ids?: number[]; start_ids?: number[]; retry?: { id: number; worker_id?: number }[]; journal?: string[]; suggestions?: { label: string; message: string }[] };
+type PlanExtras = {
+  merge_ids?: number[]; start_ids?: number[]; retry?: { id: number; worker_id?: number }[]; journal?: string[];
+  suggestions?: { label: string; message: string }[]; next_step?: { text: string; roadmap_id: number | null };
+};
+
+/** Shown once a plan is done. Like a suggested reply, its button only fills the message box. */
+function NextStepCard({ step, current, onPick }: {
+  step: NonNullable<PlanExtras["next_step"]>; current: boolean; onPick: (message: string) => void;
+}) {
+  return (
+    <Card className="w-full gap-2 p-3">
+      <div className="flex items-baseline gap-2 text-sm">
+        <Milestone className="size-4 shrink-0 self-center text-muted-foreground" aria-hidden />
+        <span>{step.text ? <>Next: <b>{step.text}</b></> : "The road map says what comes next."}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        {current && (
+          <Button size="sm" onClick={() => onPick(step.text ? `Plan the next step: ${step.text}` : "Plan the next step on the road map.")}>
+            <Milestone data-icon="inline-start" /> Plan next step
+          </Button>
+        )}
+        {step.roadmap_id ? <a className="text-sm" href={`#/documents/${step.roadmap_id}`}>Open the road map →</a> : null}
+        {current && <span className="text-xs text-muted-foreground">Puts the request into the message box; you send it.</span>}
+      </div>
+    </Card>
+  );
+}
 
 function Suggestions({ items, onPick }: { items: NonNullable<PlanExtras["suggestions"]>; onPick: (message: string) => void }) {
   return (

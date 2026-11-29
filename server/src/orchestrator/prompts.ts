@@ -36,9 +36,11 @@ export const WORKER_WIKI_BULLET = "\n- The wiki in your instructions is an index
 export const PLAN_WIKI_LINES = `\n${WIKI_LINE} The wiki in your instructions is an index. Use read_wiki or search_wiki when you need a page that is not written out. Put the pages in \`wiki\`: overview, architecture, roadmap and setup replace that one page (a title is optional). decisions and releases are one page per title.
 Do not put this project's name, its data, or a customer name into General pages. You cannot edit those from here.`;
 
+export const NEXT_STEP_LINE = "\nWhen you write tasks, put in `next` the road-map step that comes after them, and keep the Road map page to what is not tasked yet.";
+
 /** A prompt without the sentences that ask to update project wiki pages. Pure; used when a project's wiki switch is off. */
 export function withoutWikiWrites(prompt: string): string {
-  return [WORKER_WIKI_BULLET, PLAN_WIKI_LINES, WIKI_CALL, WIKI_PUT, `${WIKI_LINE} `, WIKI_LINE]
+  return [NEXT_STEP_LINE, WORKER_WIKI_BULLET, PLAN_WIKI_LINES, WIKI_CALL, WIKI_PUT, `${WIKI_LINE} `, WIKI_LINE]
     .reduce((text, part) => text.split(part).join(""), prompt)
     .trimEnd();
 }
@@ -104,6 +106,7 @@ export const PLAN_TOOL: ToolDef = {
           },
         },
       },
+      next: { type: "string", description: "with tasks: one line naming the road-map step that comes after them (empty when none is left)" },
       merge: { type: "array", items: { type: "string" }, description: "slugs of approved tasks the user asked to merge" },
       start: { type: "array", items: { type: "string" }, description: "slugs of proposed tasks (any chat of this project) the user asked to run" },
       retry: {

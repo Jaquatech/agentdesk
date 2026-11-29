@@ -151,6 +151,11 @@ describe("structured output", () => {
     const p = normalizePlan({ reply: "r", tasks: [{ title: "Fix Login!", spec: "x" }, { slug: "fix-login", spec: "y" }, { title: "empty", spec: " " }] }, []);
     expect(p.tasks.map((t) => t.slug)).toEqual(["fix-login", "fix-login-2"]);
   });
+  it("keeps the next road-map step only when the plan has tasks", () => {
+    expect(normalizePlan({ reply: "r", tasks: [{ title: "a", spec: "x" }], next: "  Step 3: pinch  " }, []).next).toBe("Step 3: pinch");
+    expect(normalizePlan({ reply: "r", tasks: [], next: "Step 3" }, []).next).toBeUndefined();
+    expect(normalizePlan({ reply: "r", tasks: [{ title: "a", spec: "x" }], next: 42 }, []).next).toBeUndefined();
+  });
   it("keeps at most three suggested replies, each with a label and a message", () => {
     expect(normalizeSuggestions(undefined)).toEqual([]);
     expect(normalizeSuggestions([{ message: "Retry the login task" }, null, "text", { label: "x", message: "" }])).toEqual([{ label: "Retry the login task", message: "Retry the login task" }]);

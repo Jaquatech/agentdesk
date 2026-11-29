@@ -24,7 +24,7 @@ import { placeEnvFile, type EnvFileHandle } from "./envFile.ts";
 import { blockingTask, dropCircularAfter, isStuck, unmergedDependency, waitKey } from "./overlap.ts";
 import { setupProblem } from "../verifyHelp.ts";
 import { DEFAULT_WORKER_TOOLS } from "../engines/types.ts";
-import { PLAN_TOOL, REVIEW_TOOL, NOTES_TOOL, ROLE_TEMPLATES, WIKI_LINE, PLAN_WIKI_LINES, withoutWikiWrites, withoutWikiField, buildWorkerPrompt, buildReviewPrompt } from "./prompts.ts";
+import { PLAN_TOOL, REVIEW_TOOL, NOTES_TOOL, ROLE_TEMPLATES, WIKI_LINE, PLAN_WIKI_LINES, NEXT_STEP_LINE, withoutWikiWrites, withoutWikiField, buildWorkerPrompt, buildReviewPrompt } from "./prompts.ts";
 import { applyWikiWrites, projectWikiContext, readWikiPage, searchWikiPages, syncTaskPage, type WikiWrite } from "../documents.ts";
 import { clipRollup, formatJournal, journalLines, recentTurns, recordRollupFailure, recordRollupSuccess, rollupAnchor, rollupBatch, rollupPrompt, type ChatTurn } from "../chatHistory.ts";
 
@@ -433,7 +433,7 @@ If the user asks to merge finished work, do not write tasks for it: put the slug
 If the user asks to run tasks that are still proposed, put their slugs in \`start\` (they then get a Run button) and do not write them again.
 Proposed: ${tasks.filter((t) => t.status === "proposed").map((t) => t.slug).join(", ") || "none"}.
 If the user asks to run earlier tasks again, put them in \`retry\` (any chat of this project; set \`worker\` to hand one to another
-developer) instead of writing new tasks. Retryable: ${tasks.filter((t) => RETRYABLE.includes(t.status)).map((t) => t.slug).join(", ") || "none"}.
+developer) instead of writing new tasks. Retryable: ${tasks.filter((t) => RETRYABLE.includes(t.status)).map((t) => t.slug).join(", ") || "none"}.${NEXT_STEP_LINE}
 When a task needs code from another task of this plan, or from one not merged yet, put that slug in its \`after\`: it waits until that task is merged. Leave it empty for tasks that can run side by side.
 When your reply offers the user a next step ("say the word", "shall I…"), put it in \`suggestions\` as a button; usually 0-2.
 Add to \`journal\` only what a later chat must know (a decision, a finding, why something failed); usually nothing.
@@ -926,12 +926,40 @@ ${PLAN_WIKI_LINES.slice(1)}`;
     const result = await mergeTask(project, t.worktree, t.branch, msg);
     if (!result.startsWith("Complete")) this.updateTask(taskId, { status: "merged" });
     this.postMessage(t.chat_id, "event", `**${t.title}**: ${result}.`);
+    if (!result.startsWith("Complete")) this.afterPlanMerged(t);
     if (!result.startsWith("Complete") && !t.sprint_id) {
       this.refreshes = this.refreshes.then(() => this.refreshApproved(project, t)).catch((err) => {
         if (!this.stopped) this.postMessage(t.chat_id, "event", `Bringing the other approved tasks up to date failed: ${(err as Error).message}`);
       });
     }
     return result;
+  }
+
+  /**
+   * Once every task of a plan is merged (or cancelled), say what comes next: the step the planner named in \`next\`
+   * and the project's Road map page. The chat shows a "Plan next step" button for it, which only fills the message box.
+   */
+  private afterPlanMerged(t: TaskRow) {
+    if (!t.message_id || t.sprint_id) return;
+    const siblings = this.db.prepare("SELECT title, status FROM tasks WHERE message_id = ?").all(t.message_id) as { title: string; status: string }[];
+    const open = siblings.filter((s) => s.status !== "merged" && s.status !== "cancelled");
+    if (open.length) {
+      this.postMessage(t.chat_id, "event", `Still open from this plan: ${open.map((s) => `**${s.title}** (${s.status.replace("_", " ")})`).join(", ")}.`);
+      return;
+    }
+    const msg = this.db.prepare("SELECT plan FROM messages WHERE id = ?").get(t.message_id) as { plan: string | null } | undefined;
+    const next = String(json.parse<{ next?: unknown }>(msg?.plan ?? null, {}).next ?? "").trim().slice(0, 300);
+    // With the project wiki off, agents do not keep the Road map page, so it is not offered.
+    const wikiOff = this.project(t.project_id)?.project_wiki === 0;
+    const roadmap = wikiOff ? undefined
+      : this.db.prepare("SELECT id FROM documents WHERE project_id = ? AND slot = 'roadmap'").get(t.project_id) as { id: number } | undefined;
+    const merged = siblings.filter((s) => s.status === "merged").length;
+    const cancelled = siblings.length - merged;
+    const text = cancelled ? `This plan is done: ${merged} merged, ${cancelled} cancelled.`
+      : siblings.length > 1 ? `All ${siblings.length} tasks from this plan are merged.` : "This plan is merged.";
+    // The step itself is shown by the card under the message.
+    this.postMessage(t.chat_id, "event", text, undefined,
+      next || roadmap ? { next_step: { text: next, roadmap_id: roadmap?.id ?? null } } : undefined);
   }
 
   /**
@@ -1080,7 +1108,7 @@ export function normalizeSuggestions(raw: unknown): { label: string; message: st
   return out;
 }
 
-export function normalizePlan(raw: Record<string, unknown>, existing: string[]): { reply: string; tasks: PlanTask[] } {
+export function normalizePlan(raw: Record<string, unknown>, existing: string[]): { reply: string; tasks: PlanTask[]; next?: string } {
   const used = new Set(existing);
   const tasks = (Array.isArray(raw.tasks) ? raw.tasks : []).slice(0, 12).map((t: Record<string, unknown>, i: number) => {
     let slug = slugify(String(t.slug || t.title || `task-${i + 1}`)) || `task-${i + 1}`;
@@ -1094,5 +1122,6 @@ export function normalizePlan(raw: Record<string, unknown>, existing: string[]):
       after: Array.isArray(t.after) ? t.after.map((a: unknown) => slugify(String(a))).filter(Boolean) : [], key: base,
     };
   }).filter((t) => t.spec.trim());
-  return { reply: String(raw.reply ?? ""), tasks };
+  const next = typeof raw.next === "string" ? raw.next.trim().slice(0, 300) : "";
+  return { reply: String(raw.reply ?? ""), tasks, ...(next && tasks.length ? { next } : {}) };
 }
