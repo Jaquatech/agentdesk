@@ -27,6 +27,42 @@ async function hasRemote(cwd: string): Promise<boolean> {
   return (await runProgram("git", ["remote", "get-url", "origin"], { cwd })).code === 0;
 }
 
+const hasCommit = (cwd: string, ref: string) => gitOk(cwd, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`);
+
+/**
+ * Where new branches start. A local-folder project merges into its local base branch, which can be ahead of
+ * origin/<base>; so the start is whichever of the two has everything. Does not fetch. `diverged`: both have own commits
+ * (local is used).
+ */
+export async function baseRef(p: ProjectRow): Promise<{ ref: string; diverged: boolean }> {
+  const base = p.base_branch;
+  const upstream = `origin/${base}`;
+  if (!(await hasRemote(p.path)) || !(await hasCommit(p.path, upstream))) return { ref: base, diverged: false };
+  if (p.source !== "local") return { ref: upstream, diverged: false };
+  if (!(await hasCommit(p.path, base))) return { ref: upstream, diverged: false };
+  if (await gitOk(p.path, "merge-base", "--is-ancestor", upstream, base)) return { ref: base, diverged: false };
+  if (await gitOk(p.path, "merge-base", "--is-ancestor", base, upstream)) return { ref: upstream, diverged: false };
+  return { ref: base, diverged: true };
+}
+
+/**
+ * What to compare a branch with for a diff or log: the preferred base, or the other of base / upstream when that
+ * leaves fewer commits (the preferred base moved after the branch was made).
+ */
+export async function comparisonRef(p: ProjectRow, wt: string, head = "HEAD"): Promise<string> {
+  const first = (await baseRef(p)).ref;
+  const upstream = `origin/${p.base_branch}`;
+  const candidates = [first, first === p.base_branch ? upstream : p.base_branch];
+  let best = "";
+  let bestCount = Infinity;
+  for (const c of candidates) {
+    if (!(await hasCommit(wt, c))) continue;
+    const n = Number(await git(wt, "rev-list", "--count", `${c}..${head}`).catch(() => ""));
+    if (Number.isFinite(n) && n < bestCount) { best = c; bestCount = n; }
+  }
+  return best || p.base_branch;
+}
+
 /** Makes sure the project folder exists; GitHub / Azure DevOps projects are cloned on first use. */
 export async function ensureProjectCheckout(p: ProjectRow): Promise<void> {
   if (existsSync(join(p.path, ".git"))) return;
@@ -52,7 +88,7 @@ export async function ensureWorktree(p: ProjectRow, worktreeRoot: string, slug: 
     await git(p.path, "worktree", "prune");
     if (branchExists && !fresh) await git(p.path, "worktree", "add", wt, branch);
     else {
-      const from = startPoint ?? (remote ? `origin/${p.base_branch}` : p.base_branch);
+      const from = startPoint ?? (await baseRef(p)).ref;
       if (!(await gitOk(p.path, "rev-parse", "--verify", "--quiet", `${from}^{commit}`))) {
         throw new Error(`The base branch \`${p.base_branch}\` has no commits. Make an initial commit, then retry.`);
       }
@@ -70,7 +106,7 @@ export async function ensureWorktree(p: ProjectRow, worktreeRoot: string, slug: 
 export async function createSprintBranch(p: ProjectRow, branch: string) {
   const remote = await hasRemote(p.path);
   if (remote) await git(p.path, "fetch", "origin", "--quiet").catch(() => "");
-  const from = remote && (await gitOk(p.path, "rev-parse", "--verify", "--quiet", `origin/${p.base_branch}`)) ? `origin/${p.base_branch}` : p.base_branch;
+  const from = (await baseRef(p)).ref;
   if (await gitOk(p.path, "rev-parse", "--verify", "--quiet", branch)) throw new Error(`Branch ${branch} already exists`);
   await git(p.path, "branch", branch, from);
 }
@@ -125,9 +161,8 @@ export async function squashInto(sprintWt: string, taskBranch: string, message: 
   return { ok: true, conflicts: [] };
 }
 
-export async function branchLog(p: ProjectRow, branch: string, base: string) {
-  const remote = await hasRemote(p.path);
-  const ref = remote && (await gitOk(p.path, "rev-parse", "--verify", "--quiet", `origin/${base}`)) ? `origin/${base}` : base;
+export async function branchLog(p: ProjectRow, branch: string) {
+  const ref = await comparisonRef(p, p.path, branch);
   return git(p.path, "log", "--format=%h %s", `${ref}..${branch}`).catch(() => "");
 }
 
@@ -206,8 +241,7 @@ export async function headSha(wt: string, short = true) {
   return git(wt, "rev-parse", ...(short ? ["--short"] : []), "HEAD");
 }
 
-export async function diffAgainstBase(wt: string, base: string, remote: boolean) {
-  const ref = remote ? `origin/${base}` : base;
+export async function diffAgainstBase(wt: string, ref: string) {
   return git(wt, "diff", "--stat", `${ref}...HEAD`);
 }
 

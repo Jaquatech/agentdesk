@@ -233,6 +233,9 @@ chat message → planner (read-only) → tasks (proposed) → Run plan
 - **Export** on a task downloads it as one Markdown file: the task, its problem, summary, review and spec, and every round with each tool call and result. Use it for a bug report or to hand the task to someone; it can contain output from your project, so read it before sharing.
 - Merge: GitHub = squash-merge of the PR; local projects = squash merge into the base branch (the folder must be
   clean and on the base branch); Azure DevOps = complete the PR there.
+  A local project with a remote starts new tasks and sprints from your local base branch when it has commits origin
+  lacks, from `origin/<base>` when yours is only behind, and from yours with a note in the task log when both moved. If
+  "Push approved branches" is on, a pull request from such a task can also show local commits that are not pushed yet.
 - Every agent call is recorded (model, turns, tokens, cost, log). Settings shows usage per agent.
 
 ## Attachments

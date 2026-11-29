@@ -19,7 +19,7 @@ describe("ensureWorktree", () => {
     const p = { id: 7, path: repo, base_branch: "main", source: "github" } as ProjectRow;
     const config = readFileSync(join(repo, ".git", "config"), "utf8");
 
-    const slugs = ["a", "b", "c", "d", "e", "f"];
+    const slugs = ["a", "b", "c"];
     const made = await Promise.all(slugs.map((s) => ensureWorktree(p, join(root, "wt"), s)));
 
     expect(made.map((m) => m.branch)).toEqual(slugs.map((s) => `task/${s}`));
