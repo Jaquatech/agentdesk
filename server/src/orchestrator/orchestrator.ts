@@ -9,7 +9,7 @@ import { bus, type AgentState } from "../bus.ts";
 import type { AgentRow, EngineRequest, EngineResult, TranscriptEntry } from "../engines/types.ts";
 import { resolveProvider, engineFor } from "../providers/index.ts";
 import {
-  ensureProjectCheckout, ensureWorktree, commitChanges, headSha, diffAgainstBase, projectHasRemote,
+  ensureProjectCheckout, ensureWorktree, catchUpWithBase, commitChanges, headSha, diffAgainstBase, baseRef, comparisonRef,
   pushAndOpenPr, prComment, mergeTask, removeWorktree, syncBranch, squashInto, ensureSprintWorktree, type ProjectRow,
 } from "./git.ts";
 import { runCommandLine, tail, type ShellKind } from "./shell.ts";
@@ -605,12 +605,18 @@ ${PLAN_WIKI_LINES.slice(1)}`;
 
     try {
       await ensureProjectCheckout(project);
-      const remote = await projectHasRemote(project);
       // A sprint task starts from, is reviewed against and merges into its sprint branch.
       const sprint = t.sprint_id ? this.db.prepare("SELECT * FROM sprints WHERE id = ?").get(t.sprint_id) as { id: number; branch: string; number: number } | undefined : undefined;
       const { wt, branch } = await ensureWorktree(project, join(this.dataDir, "worktrees"), t.slug, false, sprint?.branch);
       t = this.updateTask(taskId, { branch, worktree: wt, status: "building" });
       if (sprint) await syncBranch(wt, sprint.branch);
+      else {
+        // ensureWorktree fetched just now, so origin/<base> is current.
+        const start = await baseRef(project);
+        const ahead = await catchUpWithBase(wt, start.ref);
+        if (start.diverged) this.log(taskId, `${project.base_branch} and origin/${project.base_branch} both have commits the other lacks: this task uses your local ${project.base_branch}. Pull or push to bring them together.`);
+        if (ahead) this.log(taskId, `Brought ${branch} up to date with ${project.base_branch} (${ahead} new commit${ahead === 1 ? "" : "s"}); it had no commits of its own.`);
+      }
 
       for (const cmd of setup) {
         this.log(taskId, `$ ${cmd}`);
@@ -638,7 +644,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         }
         if (!commit.committed && round === 0) {
           // A restarted task has its earlier work on the branch already: finding nothing left to do is fine then.
-          const have = await diffAgainstBase(wt, sprint ? sprint.branch : project.base_branch, sprint ? false : remote).catch(() => "");
+          const have = await diffAgainstBase(wt, sprint ? sprint.branch : await comparisonRef(project, wt)).catch(() => "");
           if (!have.trim()) throw new Error("The worker made no changes");
         }
         if (commit.committed) delivered = delivered && round > 0 ? `${delivered}\n\nRound ${round + 1}: ${built.summary.slice(0, 1500)}` : built.summary.slice(0, 3000);
@@ -679,8 +685,8 @@ ${PLAN_WIKI_LINES.slice(1)}`;
           return;
         }
         this.updateTask(taskId, { status: "reviewing", reviewer_id: reviewer.id });
-        const base = sprint ? sprint.branch : remote ? `origin/${project.base_branch}` : project.base_branch;
-        const diffStat = await diffAgainstBase(wt, sprint ? sprint.branch : project.base_branch, sprint ? false : remote);
+        const base = sprint ? sprint.branch : await comparisonRef(project, wt);
+        const diffStat = await diffAgainstBase(wt, base);
         const specs = t.spec + (feedback ? `\n\n### Round ${round + 1} feedback\n${feedback}` : "");
         const reviewed = await this.callAgent({
           agent: reviewer, kind: "review", chatId: t.chat_id, taskId, round, cwd: wt, mode: "read", output: REVIEW_TOOL, signal,
@@ -860,7 +866,8 @@ ${PLAN_WIKI_LINES.slice(1)}`;
       }
     }
     this.updateTask(t.id, { status: "approved", pr_url: pr || "" });
-    this.postMessage(t.chat_id, "event", `**${t.title}** is ready to merge${pr ? ` · [pull request](${pr})` : ""}.`);
+    // The message carries the task's Merge button, so the chat where the work was asked for can merge it.
+    this.postMessage(t.chat_id, "event", `**${t.title}** is ready to merge${pr ? ` · [pull request](${pr})` : ""}.`, undefined, { merge_ids: [t.id] });
   }
 
   async merge(taskId: number): Promise<string> {

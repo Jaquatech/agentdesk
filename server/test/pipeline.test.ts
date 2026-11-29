@@ -105,6 +105,9 @@ describe("pipeline", () => {
     expect(done.error).toBe("");
     expect(done.status).toBe("approved");
     expect(done.round).toBe(1);
+    // the "ready to merge" message in the chat carries the Merge button for this task
+    const ready = ctx.db.prepare("SELECT plan FROM messages WHERE chat_id = ? AND role = 'event' AND content LIKE '%is ready to merge%'").get(task.chat_id) as { plan: string };
+    expect(JSON.parse(ready.plan).merge_ids).toEqual([task.id]);
     expect(calls).toEqual(["planner:read", "worker:write", "reviewer:read", "worker:write", "reviewer:read"]);
     expect(readFileSync(join(done.worktree, "src", "hello.txt"), "utf8").replace(/\r\n/g, "\n")).toBe("hello, world\n");
 
@@ -407,6 +410,38 @@ describe("pipeline", () => {
     const all = (await call("GET", `/api/tasks?chat=${chat.id}`)) as unknown[];
     expect(all).toHaveLength(Object.values(tabs).flat().length); // every task is in exactly one tab
     expect((await call("GET", "/api/tasks?group=nope")).error).toMatch(/Unknown task group/);
+  });
+
+  it("a retried task whose branch has no commits starts from the newest base", async () => {
+    const call = (ctx as any).call;
+    const project = await call("POST", "/api/projects", { name: "catchup", source: "local", path: repo });
+    const chat = await call("POST", "/api/chats", { project_id: project.id });
+    let builds = 0;
+    let sawNewFile = false;
+    script = (req) => {
+      if (req.agent.role === "planner") return ok("p", { reply: "one", tasks: [{ slug: "uses-config", title: "Use config", spec: "x", paths: ["src/"] }] });
+      if (req.agent.role === "reviewer") return ok("r", { verdict: "approve", review: "ok" });
+      builds++;
+      if (builds === 1) return { ...ok(""), ok: false, error: "needs the config first" };
+      sawNewFile = existsSync(join(req.cwd, "config.txt"));
+      mkdirSync(join(req.cwd, "src"), { recursive: true });
+      writeFileSync(join(req.cwd, "src", "uses-config.txt"), "ok");
+      return ok("built");
+    };
+    ctx.orch.start();
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "use the config" });
+    const task = await waitFor(() => ctx.db.prepare("SELECT * FROM tasks WHERE chat_id = ?").get(chat.id) as any);
+    await call("POST", `/api/messages/${task.message_id}/run`);
+    await waitFor(() => ctx.orch.task(task.id).status === "failed" || undefined);
+
+    // Meanwhile the work the task needs lands on the base branch.
+    writeFileSync(join(repo, "config.txt"), "port=1");
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", "add", "config.txt"], { cwd: repo });
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-q", "-m", "config"], { cwd: repo });
+
+    await call("POST", `/api/tasks/${task.id}/retry`);
+    await waitFor(() => ctx.orch.task(task.id).status === "approved" || undefined);
+    expect(sawNewFile).toBe(true);
   });
 
   it("stores attachments, gives them to the planner, and clears the cache", async () => {

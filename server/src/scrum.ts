@@ -10,7 +10,7 @@ import { syncReleasePage } from "./documents.ts";
 import { formatJournal, journalLines } from "./chatHistory.ts";
 import { architectOf, securityOf, teamAgents, teamOfProject, pickPlanner } from "./teams.ts";
 import {
-  ensureProjectCheckout, createSprintBranch, ensureSprintWorktree, diffAgainstBase, projectHasRemote, branchLog, releaseSprint,
+  ensureProjectCheckout, createSprintBranch, ensureSprintWorktree, diffAgainstBase, comparisonRef, branchLog, releaseSprint,
   removeWorktree, deleteBranch, type ProjectRow,
 } from "./orchestrator/git.ts";
 import {
@@ -553,7 +553,7 @@ Anything the story and the technical notes do not ask for.`;
     let notes = fallback;
     const pm = pickPlanner(this.db, { projectId: project.id });
     if (pm && done.length) {
-      const log = await branchLog(project, s.branch, project.base_branch);
+      const log = await branchLog(project, s.branch);
       const r = await this.orch.callAgent({
         agent: pm, kind: "notes", projectId: project.id, sprintId, cwd: project.path, mode: "read", output: NOTES_TOOL,
         prompt: `Write the release notes of sprint ${s.number} "${s.name}" for the business owners and users (not developers).
@@ -591,12 +591,12 @@ ${WIKI_LINE} Put page updates in \`wiki\`.`,
     void (async () => {
       try {
         const wt = await ensureSprintWorktree(project, join(this.orch.dataDir, "worktrees"), sprintId, s.branch);
-        const remote = await projectHasRemote(project);
-        const diffStat = await diffAgainstBase(wt, project.base_branch, remote);
+        const ref = await comparisonRef(project, wt);
+        const diffStat = await diffAgainstBase(wt, ref);
         const items = (this.db.prepare("SELECT title FROM tasks WHERE sprint_id = ? AND status = 'merged'").all(sprintId) as { title: string }[]).map((t) => t.title);
         const r = await this.orch.callAgent({
           agent, kind: "security", projectId: project.id, sprintId, cwd: wt, mode: "read", output: SECURITY_TOOL,
-          prompt: buildSecurityPrompt({ sprint: `Sprint ${s.number} "${s.name}"`, goal: s.goal, branch: s.branch, base: remote ? `origin/${project.base_branch}` : project.base_branch, diffStat, items }),
+          prompt: buildSecurityPrompt({ sprint: `Sprint ${s.number} "${s.name}"`, goal: s.goal, branch: s.branch, base: ref, diffStat, items }),
         });
         const chatId = this.ensureSprintChat(sprintId);
         if (!r.ok || !r.output) {
