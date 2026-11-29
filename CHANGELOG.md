@@ -2,36 +2,34 @@
 
 ## Unreleased
 
-### Changed
-- Data factory: a dataset version must be approved before a run can use it, so existing datasets must be approved before their next run. Approval first checks the version locally for sensitive data (no model is called), replaces what it finds with placeholders in a new version and removes the original text. Own names and terms are kept per project.
-- Project wiki page: a project's documents are now under the project in the sidebar (Project wiki), with a switch next to Data factory in the project form. Documents under Platform settings shows only the General pages; old links to project pages still open.
+### Security
 
-- Data factory: the sidebar lists a project's 5 newest runs under its Data factory entry, with a View all row. The open run is part of the address (`?tab=runs&run=ID`).
+- Claude Code agents can no longer read or write files outside their working folder with their file tools, and read-only agents can no longer write files through `git diff --output` or `git log --output`. Commands an agent is allowed to run are not sandboxed.
+
+### Fixed
+
+- Local folder projects with a remote: new tasks and sprints no longer miss work you merged but have not pushed (#102).
+- Tasks of one project that start at the same moment no longer fail with "could not lock config file .git/config": task branches are created with `--no-track`, so git writes nothing to the shared config (and a task branch no longer tracks the base branch) (#103).
+- Chat: a long message no longer grows the input box past the window. The box stops at 40% of the window height and scrolls, so the conversation and the Send button stay on screen.
+- A task branch with no commits of its own (a retry after an early failure, or a task started while another was merging) is moved to the newest base branch before the round starts, so the developer no longer works on code that misses merged tasks. A branch with its own commits or uncommitted changes is left as it is. The task log says when it happened.
+- macOS and Linux: Stop and command timeouts now end everything a setup, verify or agent command started. Each command runs in its own process group; before, only the shell was ended (macOS bash 3.2 keeps the command as its child), so a stopped test run or build kept running and the task waited for it. Groups still running when AgentDesk exits are ended too. Closing the terminal window now stops AgentDesk the same way as Ctrl+C.
 
 ### Added
+
+- Chat: the "ready to merge" message has a Merge button, so an approved task can be merged from the chat it was asked for.
+- Agent pickers (project planner, team leads, chat planner, task developer, retry, roll-up and scan reader) show each agent's role and, when its instructions have a Specialty line, its specialty: "Frida (developer · frontend)". The team editor shows the specialty next to each developer.
 - Chat: asked to run a task that is still proposed (from any chat of the project), the planner gives it a Run button instead of writing the task again, so no duplicate task and branch are made. New endpoint `POST /api/tasks/:id/start`.
+
+## 1.7.0 (2026-11-29)
+
+### Added
 - Data factory: the Review tab has a **See report** button that opens the open run's report, and Datasets shows "Showing X of N cases" with a **Show more cases** button (100 more each time) so every case of a version can be read.
-- Data factory: a new **Data rules** tab shows what the sensitive-data check looks for, turns default rules on and off, adds own word lists and patterns, and tries the rules on a sample text. The check screen links to it.
-- Data factory: a project owns its data rules on the server: built-in rules can be turned off, and any number of named word lists and own patterns (each with a label such as `CLIENT_1`) are used by the check and the approval. A pattern that takes too long stops the check or approval with a message instead of being skipped. A try-out route shows what the rules do to one text. The pages for it come later.
+- Data factory: a new **Data rules** tab shows what the sensitive-data check looks for, turns default rules on and off, adds own word lists and patterns, and tests them on a sample text. The rules are in a list on the left, each marked **Enabled** or **Disabled**; tick rows (or **All**) and press **Enable** or **Disable**. **Add rule** on top makes a word list or a pattern. On the right are **Input** and **Output** boxes, the selected rule and the matches. The test runs the selected rule alone, even when it is disabled, or all enabled rules. The check screen links to it.
+- Data factory: a project owns its data rules on the server: built-in rules can be turned off, and any number of named word lists and own patterns (each with a label such as `CLIENT_1`) are used by the check and the approval. A pattern that takes too long stops the check or approval with a message instead of being skipped. A try-out route shows what the rules do to one text.
 - Data factory: the sensitive-data check also finds card numbers (Luhn check), Finnish business IDs, GitHub `ghu_`/`ghs_`/`ghr_` tokens, AWS `ASIA` keys, Google API keys and passwords in escaped JSON. After `token`, `secret` or `api_key`, plain words such as `required` are no longer replaced. Each built-in rule has an id so it can be turned off.
 - Usage: a "Kind of work" filter (all work, coding tasks, planning and chat, Data factory runs, judging, or both) applies to the totals, charts, daily log and CSV, so you can see what Data factory runs or coding tasks cost. The "Agent calls" tile is now "Calls".
 - Data factory: an import now warns when cases contain characters that suggest a damaged file or a wrong encoding (replacement character, control characters, byte order mark bytes, double encoding). The import still succeeds and the text is unchanged.
 - Data factory: on the Datasets tab, "Check for sensitive data" opens a review with the findings, a before and after preview, your own names and terms, and Approve (with an optional deletion of the original). Unapproved versions are marked "Not approved" and cannot be picked for a run.
-
-### Fixed
-- Claude Code agents no longer use a repository's own settings, hooks, skills or `.mcp.json`; its `CLAUDE.md` is passed as text (at most 20 000 characters).
-- Tabs no longer point screen readers at panels that do not exist.
-- Lint: the tab-order rule keeps its expression-value allowance, so `npm run lint` passes again on the Task panel.
-- Data factory: the scrollable text boxes in reports and comparisons can be reached with the keyboard.
-- Data factory: "Report made" shows a readable local time, and cases with a generated id read "Case 3" instead of "Case case-3".
-- Changing your password signs out your other browsers.
-- Read-only agents can no longer write files through `git diff --output` or read outside the project with `--no-index`.
-- Only AgentDesk's own page can change data; other apps on localhost are refused.
-- Agent file tools no longer follow symlinks out of the working folder.
-- Agent commands: a single `&` or a line break can no longer run a second command without asking.
-- Data factory, Review tab: the cards in the right-hand column no longer shrink and get cut off; the column scrolls to show the whole page.
-
-### Added
 - Data factory (server): a local scanner finds sensitive data in dataset cases (secrets, emails, IBANs, Finnish personal ids, IPs, hosts, phone numbers, and your own names and terms) and replaces it with consistent placeholders such as `Email_1`. No model, no network; values are never logged.
 - Project wiki switch (server): a project has `project_wiki`, on by default. Off, agents get only General pages (no project index, no page writes, no prompt text about updating pages), which saves tokens; no page is deleted and task and release pages still sync.
 - Data factory, Reports tab: "Compare with" puts the open run next to another finished run: figures side by side, the cases that broke or got fixed (click a row to read both answers and judge reasons), a choice of judging for each side, "Swap A and B", the same downloads and print.
@@ -41,12 +39,6 @@
 - Data factory (server): the report of a finished run, with one chosen judging and your votes, as data, Markdown, CSV and JSON (`/api/eval-runs/:id/report`, `.md`, `.csv`, `.json`).
 - Office: a draft beer tap and a kombucha machine in the lounge that idle agents pour from. Turn them off with "Beer and kombucha" in Settings > Office.
 - Data factory, Review tab: a "Your votes" table with the judge's verdict and an Agree / Disagree / No judge filter (click a row to read the answers), and a "Hide model names while voting" option, on by default.
-
-### Fixed
-- A Claude CLI answer whose JSON block holds Markdown code fences inside a string (for example a task spec) is read correctly, so the planner run no longer fails with "did not end with the requested JSON block" (#57).
-- A task that fails before its developer is called (for example when the worktree cannot be created) no longer leaves the developer busy, so a retry starts without restarting the server. A repo whose base branch has no commits now says so. A queued task says once "Waiting for <developer>" while its developer is busy (#55).
-
-### Added
 - Data factory: Review tab to vote Good or Bad on answers before seeing the reference answer and the judge, with a per-model summary of good rate and agreement with the judge.
 - Data factory: Runs tab to plan a run with a cost estimate, follow it live, stop it and read each model's answers.
 - Data factory: Judge tab to edit the scoring guide, score a finished run's answers with a judge model (with a cost estimate) and read each model's average score, pass rate and reasons.
@@ -60,14 +52,30 @@
 - Data factory: plan a run (dataset version, models, system prompt, answer cap, cost cap) with a cost estimate before anything is sent.
 
 ### Changed
-- The Data factory sections are tabs in the page header like Scrum, with a narrow list on the left and a wide view. Replaces the side menu. Only Datasets is built; the other tabs are placeholders.
+- Data factory: a dataset version must be approved before a run can use it, so existing datasets must be approved before their next run. Approval first checks the version locally for sensitive data (no model is called), replaces what it finds with placeholders in a new version and removes the original text. Own names and terms are kept per project.
+- Project wiki page: a project's documents are now under the project in the sidebar (Project wiki), with a switch next to Data factory in the project form. Documents under Platform settings shows only the General pages; old links to project pages still open.
+- Data factory: the sidebar lists a project's 5 newest runs under its Data factory entry, with a View all row. The open run is part of the address (`?tab=runs&run=ID`).
+- The Data factory sections are tabs in the page header like Scrum, with a narrow list on the left and a wide view. Replaces the side menu.
 - The Datasets page opens the first dataset by itself, clears the form and old messages after an import, and shows times in local time.
 - Import is its own tab in the Data factory; after an import the page opens the dataset in the Datasets tab.
 - Picking a second file after typing a dataset name renames the dataset from the new file name, unless the name was typed again since the last pick.
 - Data factory run page: the run summary, New run and Estimate cards no longer shrink, an opened long answer scrolls inside its cell, and the free-model price hints are reworded.
-
-### Changed
 - The demo project has the Data factory on and a small sample dataset.
+
+### Fixed
+- Claude Code agents no longer use a repository's own settings, hooks, skills or `.mcp.json`, and connect no MCP server, your own included; a repository's `CLAUDE.md` is passed as text (at most 20 000 characters).
+- Tabs no longer point screen readers at panels that do not exist.
+- Lint: the tab-order rule keeps its expression-value allowance, so `npm run lint` passes again on the Task panel.
+- Data factory: the scrollable text boxes in reports and comparisons can be reached with the keyboard.
+- Data factory: "Report made" shows a readable local time, and cases with a generated id read "Case 3" instead of "Case case-3".
+- Changing your password signs out your other browsers.
+- On the built-in engine, read-only agents can no longer write files through `git diff --output` or read outside the project with `--no-index`.
+- Only AgentDesk's own page can change data; other apps on localhost are refused.
+- Agent file tools no longer follow symlinks out of the working folder.
+- Agent commands: a single `&` or a line break can no longer run a second command without asking.
+- Data factory, Review tab: the cards in the right-hand column no longer shrink and get cut off; the column scrolls to show the whole page.
+- A Claude CLI answer whose JSON block holds Markdown code fences inside a string (for example a task spec) is read correctly, so the planner run no longer fails with "did not end with the requested JSON block" (#57).
+- A task that fails before its developer is called (for example when the worktree cannot be created) no longer leaves the developer busy, so a retry starts without restarting the server. A repo whose base branch has no commits now says so. A queued task says once "Waiting for <developer>" while its developer is busy (#55).
 
 ## 1.6.0 (2026-11-24)
 

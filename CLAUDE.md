@@ -28,7 +28,7 @@ Node >= 22.13 (uses the built-in `node:sqlite`). The UI is shadcn/ui on Tailwind
 | Routes (settings, secrets, providers, agents, projects, chats, tasks, approvals, events) | `server/src/routes.ts` |
 | Schema: append-only `MIGRATIONS` array | `server/src/db.ts` |
 | Planner, task pipeline (worktree, build, commit, checks, review rounds, PR, merge), approvals | `server/src/orchestrator/orchestrator.ts`, `git.ts`, `prompts.ts`, `shell.ts` |
-| Engines: Claude CLI, built-in API loop, demo | `server/src/engines/` (Claude CLI runs with `--setting-sources user --strict-mcp-config`, never `--bare`; `projectNotes.ts` passes the project's `CLAUDE.md` as text, 20 000 characters at most) |
+| Engines: Claude CLI, built-in API loop, demo | `server/src/engines/` (Claude CLI runs with `--setting-sources user --strict-mcp-config`, never `--bare`; pre-approved rules go through `cliAllowedTools`: never a bare file tool or a plain git read prefix; `projectNotes.ts` passes the project's `CLAUDE.md` as text, 20 000 characters at most) |
 | Providers (Anthropic, OpenAI-compatible, Ollama, Claude CLI), capabilities | `server/src/providers/` |
 | Teams: who plans, builds, reviews (`pickAgent`, `teamAgents`, architect and security slots) | `server/src/teams.ts` |
 | Agent gallery: ready-made agent templates | `server/src/gallery.ts` |
@@ -41,7 +41,7 @@ Node >= 22.13 (uses the built-in `node:sqlite`). The UI is shadcn/ui on Tailwind
 | Attachment Markdown copies, paging, `read_attachment` | `server/src/attachmentMarkdown.ts`, `server/src/attachments.ts` |
 | UI pages | `web/src/pages/` (Documents, Scrum, Teams, Agents, Chat, Settings, ...) |
 | Chat drafts (unsent text and attachments, per chat) | `web/src/lib/chatDraft.ts` |
-| Data factory (datasets, runs, judge, review, reports) | `server/src/dataFactory/`, `web/src/pages/dataFactory/` (tabs in `sections.ts`; Data rules tab: `RulesPanel.tsx`, `RuleDialog.tsx`, `TryRules.tsx`, pure helpers in `rules.ts`; routes in `server/src/dataFactory/dataRuleRoutes.ts`) |
+| Data factory (datasets, runs, judge, review, reports) | `server/src/dataFactory/`, `web/src/pages/dataFactory/` (tabs in `sections.ts`; Data rules tab, laid out like the Models tab (`ModelsPanel.tsx`: list column with one "Add rule" button on top, full-width `Card` boxes right: Input and Output, the selected rule, Matches; no switches, rows have a checkbox and an Enabled/Disabled word, a sticky bar has All, Enable and Disable): `RulesPanel.tsx` (list, ticks, bulk change, secrets question, wiring), `RuleDetail.tsx` (selected rule, `RuleState`), `TryRules.tsx` (Input, Output and Matches boxes, `only` for the selected rule; the rule box is passed as `between`), `RuleDialog.tsx` (Kind choice when adding), pure helpers in `rules.ts` (`ruleSections`, `ruleSubline`, `testBody`, `selectionAfterDelete`, `bulkPlan`, `secretsToConfirm`, `allState`); routes in `server/src/dataFactory/dataRuleRoutes.ts`, `POST .../data-rules/test` takes an optional `only` handled by `loadOnlyRule` in `dataRules.ts`) |
 | Documents (wiki: General guides, project sections, task pages) | `server/src/documents.ts`, `web/src/pages/DocumentsPage.tsx` (General pages only; a project page address redirects), `web/src/pages/ProjectWikiPage.tsx` (`#/wiki/<project>?doc=<id>`, sidebar item unless `project_wiki` is 0), shared view, dialog and pure helpers in `web/src/components/documents/` |
 
 ## How the pieces fit
@@ -87,8 +87,10 @@ Full text in `docs/standards.md`; decisions (Settled / Known and open) in `docs/
 - **Migrations:** never edit an applied one; append a new string to `MIGRATIONS`.
 - **Secrets:** API keys are encrypted in the vault (`crypto.ts`); values never leave the server and are never printed, logged, committed or sent to the UI. Logs carry outcomes, not values.
 - **Local only:** the server binds to 127.0.0.1 and refuses other hosts and cross-site writes. Keep it that way. It also sends a strict CSP (`server/src/securityHeaders.ts`): the UI must not need inline scripts or any other host, and a change that does is a security decision.
+- **Base ref:** new branches start from `baseRef`, diffs and logs compare with `comparisonRef` (`orchestrator/git.ts`); never write `origin/<base>` by hand.
 - **Git safety:** agents work in worktrees; the user's own checkout is not touched. Only branches this tool created (`task/...`) are deleted on a remote. Commands outside an agent's allow-list need the user's approval.
 - **Tests that call the API** need a `host: localhost` header and a session cookie from `POST /api/auth/setup` (username of 3+ characters). Replace the engine with `engineOverride.engine`. See `test/pipeline.test.ts` and `test/scrum.test.ts`.
+- **Git in tests on Windows:** `server/vitest.config.ts` loads `test/realGit.ts`, which puts the real `git.exe` ahead of the launcher on `PATH`. Tests that start git are slow there; do not raise test timeouts to hide it.
 - **UI changes:** check with a real browser (Playwright is fine) in demo mode; type checks do not show layout problems.
 - **Keep the repo generic:** no customer, employer or other-product names in code, docs, tests or commit messages.
 - Update README.md (user manual, including the Design choices section) and this file in the same change when a concept moves.
