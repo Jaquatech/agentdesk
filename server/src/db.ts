@@ -590,6 +590,10 @@ const MIGRATIONS: string[] = [
   CREATE INDEX idx_eval_data_rules_project ON eval_data_rules(project_id);
   ALTER TABLE projects ADD COLUMN data_rules_off TEXT NOT NULL DEFAULT '';
   `,
+  // Tasks the planner said this one needs (\`after\`): it stays queued until they are merged.
+  `
+  ALTER TABLE tasks ADD COLUMN after_ids TEXT NOT NULL DEFAULT '[]';
+  `,
 ];
 
 export function openDb(file: string): DB {

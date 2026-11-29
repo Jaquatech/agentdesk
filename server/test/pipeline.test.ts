@@ -601,6 +601,59 @@ describe("pipeline", { timeout: process.platform === "win32" ? 15_000 : 5_000 },
     expect(ctx.orch.task(two.id).status).toBe("approved");
   });
 
+  it("breaks a circle of after links in a plan and says so in the chat", async () => {
+    const call = (ctx as any).call;
+    const project = await call("POST", "/api/projects", { name: "circle", source: "local", path: repo });
+    const chat = await call("POST", "/api/chats", { project_id: project.id });
+    script = () => ok("p", { reply: "two", tasks: [
+      { slug: "api", title: "Api", spec: "x", paths: ["src/"], after: ["web"] },
+      { slug: "web", title: "Web", spec: "y", paths: ["src/"], after: ["api"] },
+    ] });
+    ctx.orch.start();
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "api and web" });
+    await waitFor(() => ctx.db.prepare("SELECT 1 AS x FROM messages WHERE chat_id = ? AND content LIKE '%**Web** no longer waits for **Api**%'").get(chat.id) as any);
+    const [api, web] = ctx.db.prepare("SELECT id, after_ids FROM tasks WHERE chat_id = ? ORDER BY id").all(chat.id) as any[];
+    expect(JSON.parse(api.after_ids)).toEqual([web.id]);
+    expect(JSON.parse(web.after_ids)).toEqual([]);
+  });
+
+  it("a task with after waits until that task is merged, then starts from its code", async () => {
+    const call = (ctx as any).call;
+    const project = await call("POST", "/api/projects", { name: "after", source: "local", path: repo });
+    const chat = await call("POST", "/api/chats", { project_id: project.id });
+    let consumerSawService = false;
+    script = (req) => {
+      if (req.agent.role === "planner") {
+        return ok("p", { reply: "two", tasks: [
+          { slug: "service", title: "Service", spec: "x", paths: ["src/"] },
+          { slug: "consumer", title: "Consumer", spec: "y", paths: ["src/"], after: ["service", "consumer", "nope"] },
+        ] });
+      }
+      if (req.agent.role === "reviewer") return ok("r", { verdict: "approve", review: "ok" });
+      mkdirSync(join(req.cwd, "src"), { recursive: true });
+      if (req.prompt.includes("Consumer")) {
+        consumerSawService = existsSync(join(req.cwd, "src", "service.txt"));
+        writeFileSync(join(req.cwd, "src", "consumer.txt"), "c");
+      } else writeFileSync(join(req.cwd, "src", "service.txt"), "s");
+      return ok("built");
+    };
+    ctx.orch.start();
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "service and consumer" });
+    const rows = await waitFor(() => { const r = ctx.db.prepare("SELECT * FROM tasks WHERE chat_id = ? ORDER BY id").all(chat.id) as any[]; return r.length === 2 ? r : undefined; });
+    const [service, consumer] = rows;
+    expect(JSON.parse(consumer.after_ids)).toEqual([service.id]); // itself and unknown slugs are dropped
+    expect(JSON.parse(service.after_ids)).toEqual([]);
+
+    await call("POST", `/api/messages/${service.message_id}/run`);
+    await waitFor(() => ctx.orch.task(service.id).status === "approved" || undefined);
+    await waitFor(() => ctx.db.prepare("SELECT 1 AS x FROM messages WHERE chat_id = ? AND content LIKE '%**Consumer** waits until **Service** is merged%'").get(chat.id) as any);
+    expect(ctx.orch.task(consumer.id).status).toBe("queued");
+
+    await call("POST", `/api/tasks/${service.id}/merge`);
+    await waitFor(() => ctx.orch.task(consumer.id).status === "approved" || undefined);
+    expect(consumerSawService).toBe(true);
+  });
+
   it("stores attachments, gives them to the planner, and clears the cache", async () => {
     const call = (ctx as any).call;
     const project = await call("POST", "/api/projects", { name: "att", source: "local", path: repo });

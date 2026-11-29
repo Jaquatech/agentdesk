@@ -383,7 +383,7 @@ function ChatView({ data, agents, planning, setPlanning, openTasks }: {
                   </div>
                 )}
                 {m.attachments?.length ? <MessageFiles files={m.attachments} /> : null}
-                {tasks.length > 0 && <PlanCard tasks={tasks} agents={agents} messageId={m.id} onEdit={setEditing} openTasks={openTasks} />}
+                {tasks.length > 0 && <PlanCard tasks={tasks} allTasks={data.tasks} agents={agents} messageId={m.id} onEdit={setEditing} openTasks={openTasks} />}
                 {(() => {
                   const plan = parseJson<PlanExtras>(m.plan, {});
                   return <>
@@ -440,8 +440,8 @@ function ChatView({ data, agents, planning, setPlanning, openTasks }: {
   );
 }
 
-function PlanCard({ tasks, agents, messageId, onEdit, openTasks }: {
-  tasks: Task[]; agents: Agent[]; messageId: number; onEdit: (t: Task) => void; openTasks: () => void;
+function PlanCard({ tasks, allTasks, agents, messageId, onEdit, openTasks }: {
+  tasks: Task[]; allTasks: Task[]; agents: Agent[]; messageId: number; onEdit: (t: Task) => void; openTasks: () => void;
 }) {
   const proposed = tasks.filter((t) => t.status === "proposed");
   const [busy, setBusy] = useState(false);
@@ -457,6 +457,10 @@ function PlanCard({ tasks, agents, messageId, onEdit, openTasks }: {
             <div className="min-w-0 flex-1">
               <b>{t.title}</b>
               <div className="text-xs text-muted-foreground">{w?.name ?? "any developer"} · <span className="font-mono">{parseJson<string[]>(t.paths, []).join(" ") || "any path"}</span></div>
+              {(() => {
+                const after = parseJson<number[]>(t.after_ids ?? "[]", []).map((id) => allTasks.find((o) => o.id === id)?.title ?? `task #${id}`);
+                return after.length ? <div className="text-xs text-muted-foreground">Starts after {after.join(", ")} {after.length === 1 ? "is" : "are"} merged</div> : null;
+              })()}
             </div>
             <StatusBadge status={t.status} />
             {t.status === "proposed" && <Button variant="outline" size="sm" onClick={() => onEdit(t)}>Edit</Button>}

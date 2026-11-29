@@ -21,7 +21,7 @@ import { scanMarkdown, scanPrompt } from "../scanReader.ts";
 import { parseRules } from "../attachmentRules.ts";
 import { getCapabilities } from "../providers/capabilities.ts";
 import { placeEnvFile, type EnvFileHandle } from "./envFile.ts";
-import { blockingTask, isStuck, waitKey } from "./overlap.ts";
+import { blockingTask, dropCircularAfter, isStuck, unmergedDependency, waitKey } from "./overlap.ts";
 import { setupProblem } from "../verifyHelp.ts";
 import { DEFAULT_WORKER_TOOLS } from "../engines/types.ts";
 import { PLAN_TOOL, REVIEW_TOOL, NOTES_TOOL, ROLE_TEMPLATES, WIKI_LINE, PLAN_WIKI_LINES, withoutWikiWrites, withoutWikiField, buildWorkerPrompt, buildReviewPrompt } from "./prompts.ts";
@@ -33,7 +33,7 @@ export type TaskRow = {
   spec: string; paths: string; worker_id: number | null; reviewer_id: number | null; status: TaskStatus;
   round: number; branch: string; worktree: string; commit_sha: string; pr_url: string; verdict: string;
   summary: string; review: string; error: string; feedback: string; cost_usd: number; tokens: number; created_at: string; updated_at: string;
-  item_id: number | null; sprint_id: number | null;
+  item_id: number | null; sprint_id: number | null; after_ids: string;
 };
 
 export type TaskStatus = "proposed" | "queued" | "building" | "verifying" | "reviewing" | "approved" | "merged"
@@ -434,6 +434,7 @@ If the user asks to run tasks that are still proposed, put their slugs in \`star
 Proposed: ${tasks.filter((t) => t.status === "proposed").map((t) => t.slug).join(", ") || "none"}.
 If the user asks to run earlier tasks again, put them in \`retry\` (any chat of this project; set \`worker\` to hand one to another
 developer) instead of writing new tasks. Retryable: ${tasks.filter((t) => RETRYABLE.includes(t.status)).map((t) => t.slug).join(", ") || "none"}.
+When a task needs code from another task of this plan, or from one not merged yet, put that slug in its \`after\`: it waits until that task is merged. Leave it empty for tasks that can run side by side.
 When your reply offers the user a next step ("say the word", "shall I…"), put it in \`suggestions\` as a button; usually 0-2.
 Add to \`journal\` only what a later chat must know (a decision, a finding, why something failed); usually nothing.
 ${PLAN_WIKI_LINES.slice(1)}`;
@@ -475,7 +476,23 @@ ${PLAN_WIKI_LINES.slice(1)}`;
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'proposed')`)
           .run(chatId, chat.project_id, msg.id, t.slug, t.title, t.spec, JSON.stringify(t.paths ?? []), worker?.id ?? null);
       }
-      for (const t of this.db.prepare("SELECT id FROM tasks WHERE message_id = ?").all(msg.id) as { id: number }[]) this.updateTask(t.id, {});
+      // \`after\`: a slug of this plan first, otherwise an earlier task of the project that is not merged yet.
+      const created = this.db.prepare("SELECT id, slug FROM tasks WHERE message_id = ?").all(msg.id) as { id: number; slug: string }[];
+      const inPlan = new Map(plan.tasks.map((t) => [t.key ?? t.slug, created.find((c) => c.slug === t.slug)?.id]));
+      const wanted = new Map<number, number[]>();
+      for (const t of plan.tasks) {
+        const self = created.find((c) => c.slug === t.slug)?.id;
+        const ids = [...new Set((t.after ?? []).map((s) => inPlan.get(s) ?? (bySlug.get(s)?.status !== "merged" ? bySlug.get(s)?.id : undefined)))]
+          .filter((id): id is number => !!id && id !== self);
+        if (self && ids.length) wanted.set(self, ids);
+      }
+      const { after, dropped } = dropCircularAfter(wanted);
+      for (const [id, ids] of after) this.db.prepare("UPDATE tasks SET after_ids = ? WHERE id = ?").run(JSON.stringify(ids), id);
+      if (dropped.length) {
+        const links = dropped.map(([id, dep]) => `**${this.task(id).title}** no longer waits for **${this.task(dep).title}**`);
+        this.postMessage(chatId, "event", `The plan had tasks waiting for each other, which would never start: ${links.join("; ")}.`);
+      }
+      for (const t of created) this.updateTask(t.id, {});
       if (plan.tasks.length && getSettings(this.db).auto_run_plans === "true") this.approvePlan(msg.id);
     } catch (err) {
       this.postMessage(chatId, "event", `Planning failed: ${(err as Error).message}`);
@@ -521,6 +538,17 @@ ${PLAN_WIKI_LINES.slice(1)}`;
       if (this.running.size >= maxParallel) break;
       // Same files as an earlier task of the sprint: wait until that one has merged, then start from its result.
       // A task that was just started still says "queued" in the database for a moment: count it as working.
+      // The planner's \`after\`: wait until those tasks are merged, so this one starts from their code.
+      const dep = unmergedDependency(json.parse<number[]>(t.after_ids, []), (id) => this.db.prepare("SELECT id, title, status FROM tasks WHERE id = ?").get(id) as { id: number; title: string; status: string } | undefined);
+      if (dep) {
+        const stopped = isStuck(dep.status) || dep.status === "cancelled";
+        const key = `${t.id}:after:${dep.id}:${stopped}`;
+        if (!this.budgetTold.has(key)) {
+          this.budgetTold.add(key);
+          this.postMessage(t.chat_id, "event", `**${t.title}** waits until **${dep.title}** is merged${stopped ? `, which has stopped (${dep.status.replace("_", " ")}). Retry it, or cancel this task` : ""}.`);
+        }
+        continue;
+      }
       const blocker = blockingTask(t, sprintTasks.map((o) => (this.running.has(o.id) && o.status === "queued" ? { ...o, status: "building" } : o)), (s) => json.parse<string[]>(s, []));
       if (blocker) {
         // Told once per blocker, and once more if it stops (a different message); not on every status change of the blocker.
@@ -934,7 +962,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
       } finally {
         this.running.delete(id);
       }
-      this.tick();
+      if (!this.stopped) this.tick();
     }
   }
 
@@ -1033,7 +1061,10 @@ function firstLine(text: string) {
   return (text || "").split(/\r?\n/).find((l) => l.trim())?.slice(0, 80) ?? "";
 }
 
-type PlanTask = { slug: string; title: string; spec: string; paths?: string[]; worker?: string };
+type PlanTask = { slug: string; title: string; spec: string; paths?: string[]; worker?: string; after?: string[]; key?: string };
+
+/** The slug form of a planner name: lower case, dashes, at most 40 characters. */
+export const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 
 /** The planner's suggested replies: at most 3, with a short label and a message; duplicates and empty ones dropped. */
 export function normalizeSuggestions(raw: unknown): { label: string; message: string }[] {
@@ -1052,13 +1083,15 @@ export function normalizeSuggestions(raw: unknown): { label: string; message: st
 export function normalizePlan(raw: Record<string, unknown>, existing: string[]): { reply: string; tasks: PlanTask[] } {
   const used = new Set(existing);
   const tasks = (Array.isArray(raw.tasks) ? raw.tasks : []).slice(0, 12).map((t: Record<string, unknown>, i: number) => {
-    let slug = String(t.slug || t.title || `task-${i + 1}`).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || `task-${i + 1}`;
+    let slug = slugify(String(t.slug || t.title || `task-${i + 1}`)) || `task-${i + 1}`;
     const base = slug;
     for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`;
     used.add(slug);
     return {
       slug, title: String(t.title || slug), spec: String(t.spec || ""),
       paths: Array.isArray(t.paths) ? t.paths.map(String) : [], worker: t.worker ? String(t.worker) : undefined,
+      // \`key\` is the slug the planner wrote (before a -2 was added), so \`after\` in the same plan finds it.
+      after: Array.isArray(t.after) ? t.after.map((a: unknown) => slugify(String(a))).filter(Boolean) : [], key: base,
     };
   }).filter((t) => t.spec.trim());
   return { reply: String(raw.reply ?? ""), tasks };
