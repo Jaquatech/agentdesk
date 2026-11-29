@@ -35,6 +35,28 @@ export function unmergedDependency<T extends { id: number; status: string }>(aft
   return undefined;
 }
 
+/**
+ * The `after` links of a new plan without the ones that would close a circle: tasks that wait for each other would all
+ * stay queued for ever. Links are taken in plan order, so the first link of a circle is kept.
+ */
+export function dropCircularAfter(wanted: Map<number, number[]>): { after: Map<number, number[]>; dropped: [number, number][] } {
+  const after = new Map<number, number[]>();
+  const dropped: [number, number][] = [];
+  const waitsFor = (from: number, to: number, seen = new Set<number>()): boolean => {
+    if (from === to) return true;
+    if (seen.has(from)) return false;
+    seen.add(from);
+    return (after.get(from) ?? []).some((next) => waitsFor(next, to, seen));
+  };
+  for (const [id, ids] of wanted) {
+    for (const dep of ids) {
+      if (waitsFor(dep, id)) dropped.push([id, dep]);
+      else after.set(id, [...(after.get(id) ?? []), dep]);
+    }
+  }
+  return { after, dropped };
+}
+
 export type PlanningTask = { id: number; title: string; status: string; paths: string; sprint_id: number | null };
 
 const WORKING = ["building", "verifying", "reviewing"];

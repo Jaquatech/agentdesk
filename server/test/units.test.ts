@@ -17,7 +17,7 @@ import { pathAllowed } from "../src/orchestrator/git.ts";
 import { parseAllowedTools } from "../src/engines/types.ts";
 import { lastJsonBlock, takeWikiFromSummary, CLAUDE_WIKI_INSTRUCTIONS } from "../src/engines/claudeCli.ts";
 import { normalizePlan } from "../src/orchestrator/orchestrator.ts";
-import { unmergedDependency } from "../src/orchestrator/overlap.ts";
+import { dropCircularAfter, unmergedDependency } from "../src/orchestrator/overlap.ts";
 import { Vault, hashPassword, verifyPassword } from "../src/crypto.ts";
 
 describe("command allow-list", () => {
@@ -154,6 +154,15 @@ describe("structured output", () => {
   it("keeps a task's after list as slugs, and the slug it was written with", () => {
     const p = normalizePlan({ reply: "r", tasks: [{ slug: "api", spec: "x" }, { slug: "Web UI", spec: "y", after: ["API", " "] }] }, ["api"]);
     expect(p.tasks.map((t) => [t.slug, t.key, t.after])).toEqual([["api-2", "api", []], ["web-ui", "web-ui", ["api"]]]);
+  });
+  it("drops the after link that would make tasks wait for each other", () => {
+    const pair = dropCircularAfter(new Map([[1, [2]], [2, [1]]]));
+    expect([...pair.after]).toEqual([[1, [2]]]);
+    expect(pair.dropped).toEqual([[2, 1]]);
+    const ring = dropCircularAfter(new Map([[1, [2]], [2, [3]], [3, [1, 9]]]));
+    expect([...ring.after]).toEqual([[1, [2]], [2, [3]], [3, [9]]]);
+    expect(ring.dropped).toEqual([[3, 1]]);
+    expect(dropCircularAfter(new Map([[2, [1]], [3, [1, 2]]])).dropped).toEqual([]);
   });
   it("finds the first task a task waits for", () => {
     const all = new Map([[1, { id: 1, status: "merged" }], [2, { id: 2, status: "approved" }], [3, { id: 3, status: "failed" }]]);

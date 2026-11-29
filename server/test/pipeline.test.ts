@@ -409,6 +409,22 @@ describe("pipeline", () => {
     expect((await call("GET", "/api/tasks?group=nope")).error).toMatch(/Unknown task group/);
   });
 
+  it("breaks a circle of after links in a plan and says so in the chat", async () => {
+    const call = (ctx as any).call;
+    const project = await call("POST", "/api/projects", { name: "circle", source: "local", path: repo });
+    const chat = await call("POST", "/api/chats", { project_id: project.id });
+    script = () => ok("p", { reply: "two", tasks: [
+      { slug: "api", title: "Api", spec: "x", paths: ["src/"], after: ["web"] },
+      { slug: "web", title: "Web", spec: "y", paths: ["src/"], after: ["api"] },
+    ] });
+    ctx.orch.start();
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "api and web" });
+    await waitFor(() => ctx.db.prepare("SELECT 1 AS x FROM messages WHERE chat_id = ? AND content LIKE '%**Web** no longer waits for **Api**%'").get(chat.id) as any);
+    const [api, web] = ctx.db.prepare("SELECT id, after_ids FROM tasks WHERE chat_id = ? ORDER BY id").all(chat.id) as any[];
+    expect(JSON.parse(api.after_ids)).toEqual([web.id]);
+    expect(JSON.parse(web.after_ids)).toEqual([]);
+  });
+
   it("a task with after waits until that task is merged, then starts from its code", async () => {
     const call = (ctx as any).call;
     const project = await call("POST", "/api/projects", { name: "after", source: "local", path: repo });

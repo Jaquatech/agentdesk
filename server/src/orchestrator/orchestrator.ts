@@ -20,7 +20,7 @@ import { scanMarkdown, scanPrompt } from "../scanReader.ts";
 import { parseRules } from "../attachmentRules.ts";
 import { getCapabilities } from "../providers/capabilities.ts";
 import { placeEnvFile, type EnvFileHandle } from "./envFile.ts";
-import { blockingTask, isStuck, unmergedDependency, waitKey } from "./overlap.ts";
+import { blockingTask, dropCircularAfter, isStuck, unmergedDependency, waitKey } from "./overlap.ts";
 import { setupProblem } from "../verifyHelp.ts";
 import { DEFAULT_WORKER_TOOLS } from "../engines/types.ts";
 import { PLAN_TOOL, REVIEW_TOOL, NOTES_TOOL, ROLE_TEMPLATES, WIKI_LINE, PLAN_WIKI_LINES, withoutWikiWrites, withoutWikiField, buildWorkerPrompt, buildReviewPrompt } from "./prompts.ts";
@@ -467,11 +467,18 @@ ${PLAN_WIKI_LINES.slice(1)}`;
       // \`after\`: a slug of this plan first, otherwise an earlier task of the project that is not merged yet.
       const created = this.db.prepare("SELECT id, slug FROM tasks WHERE message_id = ?").all(msg.id) as { id: number; slug: string }[];
       const inPlan = new Map(plan.tasks.map((t) => [t.key ?? t.slug, created.find((c) => c.slug === t.slug)?.id]));
+      const wanted = new Map<number, number[]>();
       for (const t of plan.tasks) {
         const self = created.find((c) => c.slug === t.slug)?.id;
         const ids = [...new Set((t.after ?? []).map((s) => inPlan.get(s) ?? (bySlug.get(s)?.status !== "merged" ? bySlug.get(s)?.id : undefined)))]
           .filter((id): id is number => !!id && id !== self);
-        if (self && ids.length) this.db.prepare("UPDATE tasks SET after_ids = ? WHERE id = ?").run(JSON.stringify(ids), self);
+        if (self && ids.length) wanted.set(self, ids);
+      }
+      const { after, dropped } = dropCircularAfter(wanted);
+      for (const [id, ids] of after) this.db.prepare("UPDATE tasks SET after_ids = ? WHERE id = ?").run(JSON.stringify(ids), id);
+      if (dropped.length) {
+        const links = dropped.map(([id, dep]) => `**${this.task(id).title}** no longer waits for **${this.task(dep).title}**`);
+        this.postMessage(chatId, "event", `The plan had tasks waiting for each other, which would never start: ${links.join("; ")}.`);
       }
       for (const t of created) this.updateTask(t.id, {});
       if (plan.tasks.length && getSettings(this.db).auto_run_plans === "true") this.approvePlan(msg.id);
