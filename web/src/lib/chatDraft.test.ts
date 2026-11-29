@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearDraft, getDraft, mergeById, resetChatDrafts, setDraft, type DraftFile } from "./chatDraft.ts";
+import { clearDraft, getDraft, mergeById, resetChatDrafts, setDraft, withSuggestion, type DraftFile } from "./chatDraft.ts";
 
 const file = (extra: Partial<DraftFile> = {}): DraftFile => ({
   key: "k1", name: "shot.png", mime: "image/png", size: 12, preview: "blob:preview", id: 7, ...extra,
@@ -122,5 +122,14 @@ describe("mergeById", () => {
       { id: 2, status: "merged" },
       { id: 4, status: "queued" },
     ]);
+  });
+});
+
+describe("suggested replies", () => {
+  it("fills an empty box, keeps what was typed, and does not add the same text twice", () => {
+    expect(withSuggestion("", "Plan the import.")).toBe("Plan the import.");
+    expect(withSuggestion("  ", "Plan the import.")).toBe("Plan the import.");
+    expect(withSuggestion("Also add tests. \n", "Plan the import.")).toBe("Also add tests.\nPlan the import.");
+    expect(withSuggestion("Plan the import.", "Plan the import.")).toBe("Plan the import.");
   });
 });

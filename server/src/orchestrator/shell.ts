@@ -22,6 +22,16 @@ export function needsShell(program: string, win = IS_WIN) {
   return win && !/^(git|gh|taskkill)$|\.(exe|com)$/i.test(program);
 }
 
+// Outside Windows each program runs in its own process group, so Stop and timeouts end what it started too:
+// macOS bash 3.2 does not exec the last command of \`bash -c "set -e; …"\`, and killing only bash left that
+// command (a test run, a build) running and holding the output open. Groups still alive when AgentDesk exits are ended with it.
+const liveGroups = new Set<number>();
+if (!IS_WIN) {
+  process.on("exit", () => {
+    for (const pid of liveGroups) { try { process.kill(-pid, "SIGTERM"); } catch { /* already gone */ } }
+  });
+}
+
 /** Runs a program with arguments (no shell unless it is a .cmd shim, see needsShell). */
 export function runProgram(program: string, args: string[], opts: RunOptions): Promise<RunResult> {
   return new Promise((resolve) => {
@@ -31,7 +41,9 @@ export function runProgram(program: string, args: string[], opts: RunOptions): P
       env: { ...process.env, ...opts.env },
       shell: useShell,
       windowsHide: true,
+      detached: !IS_WIN,
     });
+    if (!IS_WIN && child.pid) liveGroups.add(child.pid);
     let stdout = "", stderr = "", timedOut = false;
     const buffers = { stdout: "", stderr: "" };
     const feed = (stream: "stdout" | "stderr", chunk: Buffer) => {
@@ -48,17 +60,21 @@ export function runProgram(program: string, args: string[], opts: RunOptions): P
 
     const kill = () => {
       if (IS_WIN && child.pid) spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
-      else child.kill("SIGTERM");
+      else if (child.pid) {
+        try { process.kill(-child.pid, "SIGTERM"); } catch { child.kill("SIGTERM"); }
+      }
     };
     const timer = opts.timeoutMs ? setTimeout(() => { timedOut = true; kill(); }, opts.timeoutMs) : undefined;
     opts.signal?.addEventListener("abort", kill, { once: true });
 
     child.on("error", (err) => {
       clearTimeout(timer);
+      if (child.pid) liveGroups.delete(child.pid);
       resolve({ code: 127, stdout, stderr: stderr + String(err), timedOut });
     });
     child.on("close", (code) => {
       clearTimeout(timer);
+      if (child.pid) liveGroups.delete(child.pid);
       if (opts.onLine) {
         if (buffers.stdout) opts.onLine(buffers.stdout, "stdout");
         if (buffers.stderr) opts.onLine(buffers.stderr, "stderr");
