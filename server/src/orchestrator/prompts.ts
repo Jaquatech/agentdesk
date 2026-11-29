@@ -104,6 +104,7 @@ export const PLAN_TOOL: ToolDef = {
         },
       },
       merge: { type: "array", items: { type: "string" }, description: "slugs of approved tasks the user asked to merge" },
+      start: { type: "array", items: { type: "string" }, description: "slugs of proposed tasks (any chat of this project) the user asked to run" },
       retry: {
         type: "array",
         description: "earlier tasks (any chat of this project) the user asked to run again; optionally with another developer",
