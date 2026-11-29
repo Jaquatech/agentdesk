@@ -477,6 +477,24 @@ describe("pipeline", { timeout: process.platform === "win32" ? 15_000 : 5_000 },
     expect(sawNewFile).toBe(true);
   });
 
+  it("keeps the planner's suggested replies on its message, cleaned", async () => {
+    const call = (ctx as any).call;
+    const project = await call("POST", "/api/projects", { name: "sugg", source: "local", path: repo });
+    const chat = await call("POST", "/api/chats", { project_id: project.id });
+    let asked = false;
+    script = () => {
+      asked = true;
+      return ok("p", { reply: "Bea is idle. I can plan the import page, say the word.", tasks: [], suggestions: [
+        { label: "Plan the import", message: "Plan the import page for Bea." }, { label: "dup", message: "Plan the import page for Bea." }, { label: "empty", message: " " },
+      ] });
+    };
+    ctx.orch.start();
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "What next?" });
+    await waitFor(() => asked);
+    const reply = await waitFor(() => ctx.db.prepare("SELECT plan FROM messages WHERE chat_id = ? AND role = 'assistant'").get(chat.id) as any);
+    expect(JSON.parse(reply.plan).suggestions).toEqual([{ label: "Plan the import", message: "Plan the import page for Bea." }]);
+  });
+
   it("stores attachments, gives them to the planner, and clears the cache", async () => {
     const call = (ctx as any).call;
     const project = await call("POST", "/api/projects", { name: "att", source: "local", path: repo });

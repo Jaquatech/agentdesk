@@ -223,6 +223,8 @@ chat message → planner (read-only) → tasks (proposed) → Run plan
 - Who works on a chat: the chat's team (switch it in the chat header), else the project's team. The team's planner
   answers, tasks go only to the team's developers (the planner picks by each developer's first context line, e.g.
   "Specialty: frontend"; otherwise the one with the fewest open tasks), and the team's reviewer reviews.
+- Under its answers the planner can offer buttons: **Merge** for approved tasks, **Run** for proposed ones, retry for
+  stopped ones, and up to three suggested replies. A suggested reply only puts its text into the message box; you send it.
 - Who plans: the **Planner** selector in the chat header picks a planner for that chat (it applies to the next message).
   Without a pick, the project's planner (Projects form) answers, else the team's planner.
 - An unsent message stays in the box when you open another page, switch to Tasks or Office, or refresh the tab. Each chat keeps its own.

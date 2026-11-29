@@ -19,6 +19,7 @@
 - Chat: the "ready to merge" message has a Merge button, so an approved task can be merged from the chat it was asked for.
 - Agent pickers (project planner, team leads, chat planner, task developer, retry, roll-up and scan reader) show each agent's role and, when its instructions have a Specialty line, its specialty: "Frida (developer · frontend)". The team editor shows the specialty next to each developer.
 - Chat: asked to run a task that is still proposed (from any chat of the project), the planner gives it a Run button instead of writing the task again, so no duplicate task and branch are made. New endpoint `POST /api/tasks/:id/start`.
+- Chat: when the planner offers a next step ("I can plan the import next, say the word"), its answer ends with up to three suggested replies as buttons. A button puts the whole message into the box, where you can read and change it before you send it; the buttons show only until you write again.
 
 ## 1.7.0 (2026-11-29)
 

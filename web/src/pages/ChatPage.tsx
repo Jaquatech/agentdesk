@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import { Building2, GitMerge, NotebookPen, Paperclip, RotateCcw, ListChecks, MessageSquare, Play, Send, Trash2, Pencil } from "lucide-react";
 import { ApiError, get, post, put, del, parseJson, uploadAttachment, useLiveEvents, useLoad, type Agent, type Chat, type Message, type Project, type Task, type Team } from "../api.ts";
-import { clearDraft, getDraft, mergeById, setDraft } from "../lib/chatDraft.ts";
+import { clearDraft, getDraft, mergeById, setDraft, withSuggestion } from "../lib/chatDraft.ts";
 import { agentLabel, specialty } from "../lib/agentLabel.ts";
 import { StatusBadge, Avatar, Modal, Field, money } from "../components/ui.tsx";
 import { lookFor } from "../office/palette.ts";
@@ -340,6 +340,15 @@ function ChatView({ data, agents, planning, setPlanning, openTasks }: {
     } catch (e) { setError((e as Error).message); }
   };
 
+  // A suggested reply is put into the message box, never sent: it is model-written text, so the user reads the whole
+  // message (and may change it) before pressing Send. Offered only on the planner's answer after the user's last message.
+  const messageBox = useRef<HTMLTextAreaElement>(null);
+  const fillSuggestion = (message: string) => {
+    writeText(withSuggestion(getDraft(chatId).text, message));
+    messageBox.current?.focus();
+  };
+  const lastUserId = Math.max(0, ...data.messages.filter((m) => m.role === "user").map((m) => m.id));
+
   const agent = (id: number | null) => agents.find((a) => a.id === id);
   const planner = agents.find((a) => a.id === data.planner_id) ?? agents.find((a) => a.role === "planner" && a.enabled);
 
@@ -381,6 +390,7 @@ function ChatView({ data, agents, planning, setPlanning, openTasks }: {
                     {plan.merge_ids?.length ? <ActionCard kind="merge" items={plan.merge_ids.map((id) => ({ id }))} agents={agents} /> : null}
                     {plan.start_ids?.length ? <ActionCard kind="start" items={plan.start_ids.map((id) => ({ id }))} agents={agents} /> : null}
                     {plan.retry?.length ? <ActionCard kind="retry" items={plan.retry} agents={agents} /> : null}
+                    {plan.suggestions?.length && m.id > lastUserId && !planning ? <Suggestions items={plan.suggestions} onPick={fillSuggestion} /> : null}
                     {plan.journal?.length ? <div className="flex items-baseline gap-1.5 text-xs text-muted-foreground"><NotebookPen /> Noted for later chats: {plan.journal.join(" · ")}</div> : null}
                   </>;
                 })()}
@@ -412,6 +422,7 @@ function ChatView({ data, agents, planning, setPlanning, openTasks }: {
           </Button>
           <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
           <Textarea
+            ref={messageBox}
             className="max-h-[40dvh] min-h-11 flex-1 resize-none overflow-y-auto border-0 bg-transparent shadow-none focus-visible:ring-0 dark:bg-transparent"
             placeholder={planning ? "The planner is working on it…" : "What should the team do? Paste or drop screenshots and files. (Enter to send, Shift+Enter for a new line)"}
             value={text}
@@ -462,7 +473,19 @@ function PlanCard({ tasks, agents, messageId, onEdit, openTasks }: {
   );
 }
 
-type PlanExtras = { merge_ids?: number[]; start_ids?: number[]; retry?: { id: number; worker_id?: number }[]; journal?: string[] };
+type PlanExtras = { merge_ids?: number[]; start_ids?: number[]; retry?: { id: number; worker_id?: number }[]; journal?: string[]; suggestions?: { label: string; message: string }[] };
+
+function Suggestions({ items, onPick }: { items: NonNullable<PlanExtras["suggestions"]>; onPick: (message: string) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Suggested replies">
+      {items.map((s) => (
+        <Button key={s.message} size="sm" variant="outline" title={s.message} onClick={() => onPick(s.message)}>
+          <MessageSquare data-icon="inline-start" /> {s.label}
+        </Button>
+      ))}
+    </div>
+  );
+}
 
 function ActionCard({ kind, items, agents }: { kind: "merge" | "start" | "retry"; items: { id: number; worker_id?: number }[]; agents: Agent[] }) {
   const [tasks, setTasks] = useState<Task[]>([]);
