@@ -182,6 +182,11 @@ Then restart the server (Ctrl+C, `npm start`). The database updates itself on st
    It also warns about a command that cannot work there, such as `npm run lint` in a folder without `package.json`, or npm scripts
    with nothing that installs the packages. The setup box gets install buttons the same way (`npm ci` for a
    `package-lock.json`, `pnpm` and `yarn` equivalents, `pip install -r requirements.txt`). An empty setup box runs nothing.
+   **After-build commands** run after each build round, before the commit, and what they change is committed with the
+   round, for example `npm install --package-lock-only --ignore-scripts --no-audit --no-fund` to refresh a lockfile the
+   developer cannot write. The changed files must be inside the task's paths or the project's allowed paths (add the
+   lockfile there). A failing command stops the task. They run without asking, on files an agent has just written: keep
+   `--ignore-scripts` on installs and avoid commands that run the project's own scripts.
    If your tests need settings from a `.env` file (many variables), set **Env file for checks** to a file in the project
    folder, for example `.env.demo` or `.env.test` (buttons offer the ones that exist). It is copied into the task's
    worktree as `.env` (change the name with **Copy as**, since apps read `.env`, not `.env.test`) only while the verify
@@ -214,7 +219,7 @@ The wiki lives in the local database. **Documents** (under Platform settings) sh
 ```
 chat message → planner (read-only) → tasks (proposed) → Run plan
   → worktree + branch task/<slug>  → setup commands (first round)
-  → developer edits files          → commit, only if every changed file is inside the task's paths
+  → developer edits files          → after-build commands → commit, only if every changed file is inside the task's paths
   → verify commands (all must pass; a failure goes back to the developer as a fix round)
   → reviewer (read-only): approve, or changes with fix instructions → next round
   → approved: push + PR (projects with a remote) → you press Merge
@@ -431,7 +436,9 @@ Agents never get a free hand. Every rule below is enforced by the server, not by
   `Bash(npm run:*)` start programs that can read or write any file, including outside the worktree, and reach the
   network. Keep lists narrow (`npm test`, `dotnet test`) and prefer *Allow once* for anything unusual. Running agents
   in a container or a separate Windows user is the way to a hard boundary.
-- **Setup commands** (project settings) run without asking, like verify commands: they are yours.
+- **Setup and after-build commands** (project settings) run without asking, like verify commands: they are yours. They
+  run outside any sandbox with your user's rights and the server's environment, and verify and after-build commands act
+  on files an agent has written (a changed config or script can be executed), before the reviewer has seen them.
 - **Env file for checks** is read from the project folder and copied into the worktree only while verify commands run (never while an agent works), then deleted. It is never sent to a model by AgentDesk; check output can contain its values if a test prints them.
 - **Model output is not trusted**, but the code an agent writes is only as safe as your review: read the diff before
   you press **Merge**.

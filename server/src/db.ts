@@ -594,6 +594,10 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE tasks ADD COLUMN after_ids TEXT NOT NULL DEFAULT '[]';
   `,
+  // Commands AgentDesk runs after each build round, before the commit (e.g. refresh a lockfile developers cannot write).
+  `
+  ALTER TABLE projects ADD COLUMN after_build TEXT NOT NULL DEFAULT '[]';
+  `,
 ];
 
 export function openDb(file: string): DB {

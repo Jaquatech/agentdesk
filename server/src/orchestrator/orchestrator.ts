@@ -647,6 +647,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
     const maxRounds = Math.max(0, Number(settings.max_review_rounds) || 0);
     const verify = json.parse<string[]>(project.verify, []);
     const setup = json.parse<string[]>(project.setup, []);
+    const afterBuild = json.parse<string[]>(project.after_build ?? "[]", []);
     const paths = [...json.parse<string[]>(t.paths, []), ...json.parse<string[]>(project.allowed_paths, [])];
     const shell = (project.shell || "auto") as ShellKind;
     const say = (text: string, agentId?: number) => this.postMessage(t.chat_id, "event", text, agentId);
@@ -680,11 +681,19 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         t = this.updateTask(taskId, { status: "building", round });
         say(round === 0 ? `${worker.name} started **${t.title}**` : `${worker.name} works on review round ${round + 1} of **${t.title}**`, worker.id);
 
-        const prompt = buildWorkerPrompt({ title: t.title, spec: t.spec, branch, round, feedback, paths, verify, envForChecks: !!project.checks_env_file });
+        const prompt = buildWorkerPrompt({ title: t.title, spec: t.spec, branch, round, feedback, paths, verify, afterBuild, envForChecks: !!project.checks_env_file });
         const built = await this.callAgent({ agent: worker, kind: "build", chatId: t.chat_id, taskId, round, cwd: wt, prompt, mode: "write", signal, wiki: "job" });
         if (signal.aborted) return;
         if (!built.ok) throw new Error(`${worker.name} did not finish: ${built.error ?? "unknown error"}`);
         this.updateTask(taskId, { summary: built.summary });
+
+        // The project's after-build commands (e.g. a lockfile refresh developers are not allowed to run): their changes are committed with the round.
+        for (const cmd of afterBuild) {
+          this.log(taskId, `$ ${cmd}`);
+          const r = await runCommandLine(cmd, shell, { cwd: wt, timeoutMs: 20 * 60_000, signal, onLine: (l) => this.log(taskId, l) });
+          if (signal.aborted) return;
+          if (r.code !== 0) throw new Error(`After-build command failed: ${cmd}\n${tail(r.stderr || r.stdout, 15)}`);
+        }
 
         const commit = await commitChanges(wt, `${t.title}${round ? ` (round ${round + 1})` : ""}\n\n${built.summary.slice(0, 2000)}`, paths);
         if (commit.outside.length) {
