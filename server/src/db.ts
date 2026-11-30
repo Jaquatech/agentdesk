@@ -632,6 +632,8 @@ export function openDb(file: string): DB {
 export const DEFAULT_SETTINGS: Record<string, string> = {
   company_name: "My Company",
   office_style: "nordic",
+  // saved by the Office designer: the room list as JSON (empty = built from the switches below) and the mascot
+  office_layout: "", office_mascot: "true",
   // office features (Settings > Office) and the company logo
   office_rooms: "true", office_plants: "true", office_coffee: "true", office_sofa: "true",
   office_table: "true", office_arcade: "true", office_slots: "true", office_taps: "true", office_decor: "true",
