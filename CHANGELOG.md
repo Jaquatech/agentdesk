@@ -10,6 +10,7 @@
 
 ### Changed
 
+- Spend & limits opens with the last 7 days against the daily limit and a Limits box (today and the active sprint, with where the sprint lands at this pace). By model is now a table with a "Used for" column and each model's share of the cost.
 - Project chat: the planner's proposal is a numbered plan card (title, paths, who builds it, status) with a **Start N tasks** button, each message has a header with avatar, name, role and time, and a side column (under the chat on narrow screens) shows the project, base branch, remote, team and last call size, plus links to the project's wiki pages. "Run plan" is now "Start N tasks".
 - Check & approve review: each kind of finding has its own colour and name, the before and after text marks exactly what changes, and a likely surname the check missed is offered with one click to add it to your people list.
 
