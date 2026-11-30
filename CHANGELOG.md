@@ -10,6 +10,7 @@
 
 ### Changed
 
+- Project chat: the planner's proposal is a numbered plan card (title, paths, who builds it, status) with a **Start N tasks** button, each message has a header with avatar, name, role and time, and a side column (under the chat on narrow screens) shows the project, base branch, remote, team and last call size, plus links to the project's wiki pages. "Run plan" is now "Start N tasks".
 - Check & approve review: each kind of finding has its own colour and name, the before and after text marks exactly what changes, and a likely surname the check missed is offered with one click to add it to your people list.
 
 - The Data factory is one loop: a stepper of seven numbered steps (Import, Check & approve, Models, Run, Judge, Your votes, Report) with a status line each, then Data rules. The Report step opens with a card that says which model to use and holds the export buttons; Your votes has large Good and Bad buttons; a running run shows one progress bar per model. The header shows the best pass rate, best value and this month's test spend.

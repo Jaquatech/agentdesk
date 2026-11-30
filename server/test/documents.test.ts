@@ -27,7 +27,7 @@ describe("documents", () => {
     const cycle = rows.find((d) => d.builtin === "cycle")!;
     const one = await call("GET", `/api/documents/${cycle.id}`);
     expect(one.status).toBe(200);
-    expect(one.body.body).toMatch(/Run plan/);
+    expect(one.body.body).toMatch(/Start N tasks/);
     expect(one.body.body).toMatch(/Choosing AI models/);
     const guide = await call("GET", `/api/documents/${rows.find((d) => d.builtin === "guidelines")!.id}`);
     expect(guide.body.body).toMatch(/Testing/);
