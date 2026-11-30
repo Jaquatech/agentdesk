@@ -27,7 +27,7 @@ test("every page loads without console errors", async ({ page }) => {
 test("the team and agents come from the seed", async ({ page }) => {
   await signIn(page);
   await page.goto("/#/teams");
-  await expect(page.getByText("Mission Control")).toBeVisible();
+  await expect(page.getByRole("main").getByText("Mission Control", { exact: true }).first()).toBeVisible();
   for (const name of ["Nova", "Orbit", "Comet", "Sentinel"]) await expect(page.getByText(name).first()).toBeVisible();
 });
 

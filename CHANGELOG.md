@@ -5,6 +5,7 @@
 ### Changed
 
 - New look: Night shift colours and type.
+- New frame for every page: a sidebar in four groups (Today, Projects, Your AI team, Settings), a live status strip (who is working, on what, today's spend) and a page header with a title and one sentence on what the page is for. **Providers & keys** is now **Models & keys**, **Usage & billing** is **Spend & limits**, and **Agents** is **Agents & teams**; **Running tasks** shows how many tasks need you.
 - Developers no longer ask before running a verify command of their project, written exactly as in the project settings (not when the project has an env file for checks). On the built-in engine this covers every such command; Claude Code agents get it for single plain commands, without quotes, `*`, `&&` or `;`.
 
 ## 1.8.0 (2026-11-29)

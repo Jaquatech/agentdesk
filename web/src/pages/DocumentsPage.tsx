@@ -32,7 +32,7 @@ export function DocumentsPage({ id, builtin }: { id?: number; builtin?: string }
   }, [selected]);
 
   return (
-    <Page title={<><FileText /> Documents</>} actions={<Button onClick={() => setCreating(true)}><Plus data-icon="inline-start" /> New page</Button>} bleed>
+    <Page title={<><FileText className="mr-2 inline size-6" /> Documents</>} purpose="General guides every agent can read in every project: how to code, test, design and pick models here. Agents never change them; you can." actions={<Button onClick={() => setCreating(true)}><Plus data-icon="inline-start" /> New page</Button>} bleed>
       <div className="grid h-full min-h-0 grid-cols-1 md:grid-cols-[minmax(260px,340px)_1fr]">
         <div className="min-h-0 overflow-auto border-r">
           <div className="px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground">General</div>

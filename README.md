@@ -167,7 +167,7 @@ Then restart the server (Ctrl+C, `npm start`). The database updates itself on st
 ## First start
 
 1. Create your local account (first user).
-2. **Providers & keys**: add a provider and paste its key. Press **Test connection**: the model list loads into the dropdown.
+2. **Models & keys** (Your AI team): add a provider and paste its key. Press **Test connection**: the model list loads into the dropdown.
 3. **Agents**: create a planner, one or more developers and a reviewer, or press **Add from gallery** for ready-made
    ones (frontend, test writer, security reviewer, product manager, docs writer, Frends and Efecte developers, …).
    Each agent has a provider, a model, its starting context (standing instructions), turn and time limits, a
@@ -211,7 +211,7 @@ Development: `npm run dev` (server with reload on 4317, Vite on 5173 with `/api`
 
 The interface is a Vite + React app styled with [shadcn/ui](https://ui.shadcn.com) and Tailwind (stone surfaces, amber accents). Dark mode is the default; switch to the light theme from the sidebar. The office view is drawn on a canvas and is separate from that component system.
 
-The wiki lives in the local database. **Documents** (under Platform settings) shows only the **General** pages: the shared guides (coding guidelines, engineering standards, UI guidelines, the model guide, the development cycle), free of any one project's name. A project's own pages are under that project in the sidebar, **Project wiki**. The project form has a Project wiki switch next to Data factory: when off, the menu entry is hidden, agents neither read nor write the project's pages, and General pages stay readable. Old `#/documents/N` links to a project page move to the wiki. Each project has Overview, Architecture, Decisions, a Road map, Release notes, Setup, and a page for every task. The task page and the task stay linked: the spec, the developer's summary, and the review match on both. Agents see an index of those pages (title, section, first line, length) and open one with read_wiki or search_wiki. A search matches whole words, including short ones such as API or git, and shows a snippet around the first match. Overview, Architecture and Setup are also written out for the architect and the developer. Every agent working on that project can update the project pages (in chat, while planning a sprint, and during build, review, notes and security review) when its work changes them. General pages can be read and stay read-only. **New page** on Documents adds a General page; on the Project wiki it adds a page to that project (section Other, Decisions or Release notes). Old `#/guides` and `#/models` addresses still open the matching guide.
+The wiki lives in the local database. **Documents** (under Settings) shows only the **General** pages: the shared guides (coding guidelines, engineering standards, UI guidelines, the model guide, the development cycle), free of any one project's name. A project's own pages are under that project in the sidebar, **Project wiki**. The project form has a Project wiki switch next to Data factory: when off, the menu entry is hidden, agents neither read nor write the project's pages, and General pages stay readable. Old `#/documents/N` links to a project page move to the wiki. Each project has Overview, Architecture, Decisions, a Road map, Release notes, Setup, and a page for every task. The task page and the task stay linked: the spec, the developer's summary, and the review match on both. Agents see an index of those pages (title, section, first line, length) and open one with read_wiki or search_wiki. A search matches whole words, including short ones such as API or git, and shows a snippet around the first match. Overview, Architecture and Setup are also written out for the architect and the developer. Every agent working on that project can update the project pages (in chat, while planning a sprint, and during build, review, notes and security review) when its work changes them. General pages can be read and stay read-only. **New page** on Documents adds a General page; on the Project wiki it adds a page to that project (section Other, Decisions or Release notes). Old `#/guides` and `#/models` addresses still open the matching guide.
 
 
 ## How a task runs
@@ -267,7 +267,7 @@ Paste, drop or attach files on a chat message. The original file is kept as you 
 
 The planner, and in a Scrum project the product manager, reads images when its model can read images, and the first part of that Markdown copy (about 20 000 characters). To hear the rest, ask for the next part by the file's name, for example "read the rest of budget.csv". The message shows whether the copy was made. A file that cannot be read is marked failed, and the message still sends. Files on earlier messages stay as names, with the size and how many parts the agent can ask for.
 
-The limits above are the defaults. **Attachment handling** (sidebar, group **Platform settings**) sets them per file type: Markdown copy on or off, characters sent with the message, spreadsheet rows and columns, and image size. A change applies to files attached afterwards.
+The limits above are the defaults. **Attachment handling** (sidebar, group **Settings**) sets them per file type: Markdown copy on or off, characters sent with the message, spreadsheet rows and columns, and image size. A change applies to files attached afterwards.
 
 Scanned PDFs and photos of documents have no text to copy. The **Reading scans** card on the same page stores which agent should read them and the page cap per file; see the bullet on scanned PDFs above for what it does and what it costs.
 
@@ -349,7 +349,7 @@ The Data factory tests models on your own cases: you import a file of questions,
 | Provider type | How the agent works |
 |---|---|
 | Claude Code CLI | `claude -p --output-format stream-json` in the worktree, with the agent's allowed commands (`Bash(npm test:*)`, …). Uses the provider's key if set, else your Claude Code sign-in. Cost comes from the CLI. The wiki in the prompt is the index plus the Overview page, because this engine has no read_wiki tool. |
-| Anthropic / OpenAI-compatible / Ollama | Built-in tool loop: `list_files`, `read_file`, `search`, `read_wiki`, `search_wiki`, `write_file`, `edit_file`, `write_wiki`, `run_command`, then a final tool. See **Permissions** below. Cost = tokens × the model's price (Usage & billing → Model prices). |
+| Anthropic / OpenAI-compatible / Ollama | Built-in tool loop: `list_files`, `read_file`, `search`, `read_wiki`, `search_wiki`, `write_file`, `edit_file`, `write_wiki`, `run_command`, then a final tool. See **Permissions** below. Cost = tokens × the model's price (Spend & limits → Model prices). |
 
 Those API agents send **Max answer tokens** with each model call (the agent form, beside Thinking; default 32 000).
 That is the longest reply the model may write. A reasoning model spends it on thinking first. If thinking uses it all

@@ -7,7 +7,7 @@ export function TasksBoard({ group, task }: { group?: string; task?: number }) {
   const [agents, setAgents] = useState<Agent[]>([]);
   useEffect(() => { get<Agent[]>("/api/agents").then(setAgents); }, []);
   return (
-    <Page title={<><span>Running tasks</span><span className="font-normal text-muted-foreground">All projects</span></>} bleed>
+    <Page title="Running tasks" purpose="Every task is one branch: a developer builds it, your checks run, a reviewer approves it, then you merge. Cards move by themselves." bleed>
       <TaskPanel agents={agents} initialGroup={group} initialTask={task} />
     </Page>
   );

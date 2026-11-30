@@ -3,11 +3,13 @@ import { Flag } from "lucide-react";
 import { get, put, useLoad, useLiveEvents, type Agent } from "../api.ts";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { SidebarTrigger } from "@/components/ui/sidebar";
+import { PageHeader } from "../components/PageHeader.tsx";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { type Overview, type Sel, type Tab, TABS, groupsByTab } from "./scrum/model.ts";
 import { BacklogView } from "./scrum/Backlog.tsx";
 import { NameModal, PiView } from "./scrum/Sprints.tsx";
+
+const SCRUM_PURPOSE = "Items move from idea to Ready by themselves: the product manager writes the story, the architect adds notes, a developer sizes it.";
 
 export function ScrumPage({ projectId, initial }: { projectId: number; initial?: { tab?: string; sprint?: number; task?: number } }) {
   const { data, reload } = useLoad<Overview>(`/api/projects/${projectId}/scrum`);
@@ -23,7 +25,7 @@ export function ScrumPage({ projectId, initial }: { projectId: number; initial?:
   if (data.project.process !== "scrum") {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        <header className="flex h-14 items-center gap-2 border-b px-3"><SidebarTrigger /><h1 className="text-sm font-medium">Backlog & PIs</h1></header>
+        <PageHeader title="Backlog & PIs" purpose={SCRUM_PURPOSE} />
         <div className="p-6"><Card><CardContent>{data.project.name} runs as free chat. Change <b>How work is run</b> to Scrum under <a href="#/projects">Projects</a>.</CardContent></Card></div>
       </div>
     );
@@ -40,17 +42,17 @@ export function ScrumPage({ projectId, initial }: { projectId: number; initial?:
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b bg-card px-3 py-2">
-        <SidebarTrigger />
-        <span className="text-sm text-muted-foreground">{data.project.name}</span>
-        <span className="text-muted-foreground">/</span>
-        <h1 className="text-sm font-medium">Backlog & PIs</h1>
-        <Tabs value={shown} onValueChange={(v) => pick(v as Tab)} className="ml-auto w-auto">
-          <TabsList>
-            {TABS.map((t) => <TabsTrigger key={t.id} value={t.id} title={t.hint}>{t.label} · {count[t.id]}</TabsTrigger>)}
-          </TabsList>
-        </Tabs>
-      </header>
+      <PageHeader
+        title="Backlog & PIs"
+        purpose={SCRUM_PURPOSE}
+        facts={[{ value: data.project.name, label: "project" }]}
+        actions={
+          <Tabs value={shown} onValueChange={(v) => pick(v as Tab)} className="w-auto">
+            <TabsList>
+              {TABS.map((t) => <TabsTrigger key={t.id} value={t.id} title={t.hint}>{t.label} · {count[t.id]}</TabsTrigger>)}
+            </TabsList>
+          </Tabs>
+        } />
       <div className="flex shrink-0 items-center gap-3 border-b bg-card px-4 py-2 text-sm text-primary-text">
         <Flag />
         <div className="min-w-0 flex-1"><b className="font-medium text-foreground">{data.cycle.text}</b></div>

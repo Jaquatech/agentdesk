@@ -38,7 +38,7 @@ export function ProjectsPage({ openNew, onChanged }: { openNew: boolean; onChang
   useEffect(() => { load(); }, [openNew]);
 
   return (
-    <Page title="Projects" actions={<Button variant="outline" onClick={() => setEditing(blank())}><Plus data-icon="inline-start" /> New project</Button>}>
+    <Page title="Projects" purpose="The folders your agents work in: where the code lives, which checks must pass and how tasks reach the main branch." actions={<Button variant="outline" onClick={() => setEditing(blank())}><Plus data-icon="inline-start" /> New project</Button>}>
       <p className="text-sm text-muted-foreground">
         A project is one git repository. Each task gets its own branch and worktree next to the data folder, so your own checkout is never touched while agents work.
       </p>

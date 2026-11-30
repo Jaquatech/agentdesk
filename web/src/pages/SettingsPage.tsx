@@ -40,7 +40,7 @@ export function SettingsPage({ onChanged }: { onChanged: () => void }) {
   const act = async (fn: () => Promise<unknown>, ok: string) => { setMsg(""); try { await fn(); setMsg(ok); } catch (e) { setMsg((e as Error).message); } };
 
   return (
-    <Page title="Settings" actions={<><span className="text-xs text-muted-foreground">{saved}</span><Button onClick={save}>Save</Button></>}>
+    <Page title="Settings" purpose="How the pipeline behaves: parallel tasks, review rounds, pushing and pull requests." actions={<><span className="text-xs text-muted-foreground">{saved}</span><Button onClick={save}>Save</Button></>}>
       <Section title="Office">
         <Card>
           <CardContent className="flex flex-col gap-4">
