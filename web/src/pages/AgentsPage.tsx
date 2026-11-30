@@ -153,7 +153,7 @@ function AgentForm({ agent, providers, teams, onClose, onSaved, onDuplicate }: {
     <Modal title={agent.id ? `Edit ${agent.name}` : `New ${ROLE_INFO[f.role as Role].label.toLowerCase()}`} onClose={onClose} wide
       footer={<>
         {/* The dark tint of the destructive variant is 4.2:1 on the dialog; a lighter one passes (the dialog is short enough now for the scan to reach this button). */}
-        {agent.id && <Button variant="destructive" className="dark:bg-destructive/10" onClick={remove}>Delete</Button>}
+        {agent.id && <Button variant="destructive" onClick={remove}>Delete</Button>}
         {agent.id && <Button variant="outline" title="New agent with the same settings and a new name" onClick={() => {
           const rest = { ...agent, ...f, appearance: JSON.stringify({}), allowed_tools: JSON.stringify(tools.split("\n").map((x) => x.trim()).filter(Boolean)) };
           delete rest.id;

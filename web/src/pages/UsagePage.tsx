@@ -268,7 +268,7 @@ function Meter({ label, bar }: { label: string; bar: Bar }) {
       {bar.limit > 0 && (
         <div role="meter" aria-label={`${label} spend`} aria-valuemin={0} aria-valuemax={bar.limit} aria-valuenow={Math.min(bar.spent, bar.limit)}
           aria-valuetext={`${fmtUsd(bar.spent)} of ${fmtUsd(bar.limit)}${bar.over ? ", limit reached" : bar.warn ? ", near the limit" : ""}`}
-          className="h-2 overflow-hidden rounded-full bg-muted">
+          className="h-2 overflow-hidden rounded-full bg-input dark:bg-muted">
           <div className={cn("h-full rounded-full", bar.over ? "bg-destructive" : bar.warn ? "bg-warning" : "bg-primary")} style={{ width: `${pct}%` }} />
         </div>
       )}
@@ -338,7 +338,7 @@ function ModelTable({ rows, total }: { rows: Usage["byModel"]; total: number }) 
                 <TableCell className="text-right tabular-nums">{fmtTokens(totalTokens(r))}</TableCell>
                 <TableCell className="text-right">
                   <div className="font-medium tabular-nums">{fmtUsd(r.cost_usd)}{r.unpriced ? <ToneBadge tone="wait" title="Calls without a model price">+?</ToneBadge> : null}{total > 0 && <span className="ml-1 text-xs font-normal text-muted-foreground">{Math.round(share)}%</span>}</div>
-                  <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${share > 0 ? Math.max(1, share) : 0}%` }} /></div>
+                  <div className="mt-1 h-1 overflow-hidden rounded-full bg-input dark:bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${share > 0 ? Math.max(1, share) : 0}%` }} /></div>
                 </TableCell>
               </TableRow>
             );
@@ -359,7 +359,7 @@ function Breakdown({ title, rows, total }: { title: string; total: number; rows:
           <div className="flex min-w-0 gap-1"><span className="truncate">{r.label}</span>{r.sub && <span className="text-xs text-muted-foreground">{r.sub}</span>}</div>
           <div className="text-xs text-muted-foreground tabular-nums">{r.runs} · {fmtTokens(totalTokens(r))}</div>
           <div className="text-right font-medium tabular-nums">{fmtUsd(r.cost_usd)}{r.unpriced ? <ToneBadge tone="wait" title="Calls without a model price">+?</ToneBadge> : null}</div>
-          <div className="col-span-full h-0.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${total > 0 ? Math.max(1, (r.cost_usd / total) * 100) : 0}%` }} /></div>
+          <div className="col-span-full h-0.5 overflow-hidden rounded-full bg-input dark:bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${total > 0 ? Math.max(1, (r.cost_usd / total) * 100) : 0}%` }} /></div>
         </div>
       ))}
     </Card>

@@ -68,7 +68,7 @@ export function StatusStrip() {
         <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
           <span>Today ${day.spent.toFixed(2)}{day.limit > 0 ? ` of $${day.limit}` : ""}</span>
           {day.limit > 0 && (
-            <div role="meter" aria-label="Today's spend against the daily limit" aria-valuemin={0} aria-valuemax={day.limit} aria-valuenow={Math.min(day.spent, day.limit)} className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
+            <div role="meter" aria-label="Today's spend against the daily limit" aria-valuemin={0} aria-valuemax={day.limit} aria-valuenow={Math.min(day.spent, day.limit)} className="h-1.5 w-20 overflow-hidden rounded-full bg-input dark:bg-muted">
               <div className={cn("h-full rounded-full", pct >= 80 ? "bg-destructive" : "bg-[var(--live)]")} style={{ width: `${pct}%` }} />
             </div>
           )}
