@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- The office has rooms: a room per team, lounge, kitchen, garden, spa with sauna, pool and gym, nine styles and a mascot.
+
 ### Changed
 
 - New look: Night shift colours and type.

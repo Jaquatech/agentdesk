@@ -1,4 +1,4 @@
-import { shade } from "./iso.ts";
+import { shade } from "./draw.ts";
 import { hashString, type OfficeStyle } from "./palette.ts";
 
 /** The company emblem: a generated mark (shape + glyph + colour) or an uploaded image. */

@@ -312,15 +312,29 @@ you set the priority (▲▼)
 
 ## The office
 
-The Office page is an isometric room drawn in code. Every agent has a desk; working agents sit at it with a speech
-bubble for what they do, idle agents walk to the lounge: they play the (animated) invaders cabinet, pull the slot
-machine, get coffee, sit on the sofa in front of the TV or chat. Click an agent to see its state.
+The Office page is an isometric building drawn in code, made of rooms with glass walls and open doors: a lobby with the
+company sign, a room per team, a chill-out lounge, a kitchen, and optionally a garden, a spa with jacuzzi and sauna, a pool
+and a gym. Every agent has a desk (at most four per table); working agents sit at it, the monitor lights up and a bubble
+says what they do. Idle agents roam: coffee and lunch are fetched at the machine or fridge and carried to a seat, and they
+play the arcade, pour a kombucha, do yoga, swim, soak, or just wander. A small mascot walks around too. Click an agent to
+see its state and task; **Open task** jumps to the task it works on.
 
-Settings > Office controls it: company name, colour style, **features** (team rooms, plants, coffee corner, sofa and
-TV, coffee table, arcade, slot machine, beer and kombucha, decorations) and the **company logo**: pick a shape, symbol and colour, or
-upload your own picture (shrunk to 256 px). The logo shows on the office wall, the sign and the sidebar.
-With **team rooms** on and two or more teams that have members, each team gets its own glass room; agents without a
-team share the open space.
+The buttons above the picture are the rooms: **Whole office** shows everything, a room button zooms to that room and dims
+the rest. Screen readers get a hidden list of every agent with role and state. With "reduce motion" set in your system,
+people jump to where they are going instead of walking.
+
+Settings > Office controls the **company name**, the **style** and the **company logo** (the colour of the sign on the
+lobby wall; the shape, symbol and picture are used in the sidebar). The office has nine styles: Nordic studio, Space
+station, Bali tropical, Modern glass, Startup garage, Rocket lab, Robotics factory, Model agency and Movie studio, each
+with its own colours, window view, lobby centrepiece and mascot. The Settings list still offers the older style names;
+any name that is not one of the nine shows as Nordic studio until the office designer replaces that list.
+
+The rooms come from the setting `office_layout` (JSON `{ rooms: [{ id, type, name, team?, size?, items? }] }`, at most 24
+rooms and 20 KB; unknown room types are dropped). Without it the layout is built from the older switches: a room per team
+that has members (**Team rooms** off: none, everyone sits in an automatic "Hot desks" room), a lounge with the items you
+left on (plants, coffee corner, sofa and TV, coffee table, arcade and slot machine, beer and kombucha, decorations) and a
+kitchen. The slot machine and the arcade share one cabinet: turning either off removes it. Agents whose team has no room
+sit in "Hot desks".
 
 ## Spending limits
 
@@ -508,7 +522,7 @@ Bugs and ideas: open an issue at https://github.com/Jaquatech/agentdesk/issues.
 | UI pages | `web/src/pages/` (shadcn/ui + Tailwind; theme in `web/src/styles.css`) |
 | Office scene (drawn in code, no image assets) | `web/src/office/` |
 
-Office styles live in `web/src/office/palette.ts`; add one there and it appears in Settings. Layout (rooms, desks, break spots, walking routes) is pure data in `layout.ts`; `props.ts` draws furniture and the games, `people.ts` the characters, `logo.ts` the emblem.
+The office engine: `themes.ts` (the nine styles, data only), `catalog.ts` (items, room types, activities), `layout.ts` and `path.ts` (pure: rooms packed into rows, walls, doors, desks, spots, path finding), `settings.ts` (settings to config), `view.ts` (simulation, camera, input) and `draw/` (rooms, furniture, people, mascots). `palette.ts` still feeds the Settings style list and the agent avatars; `logo.ts` and `LogoMark.tsx` draw the sidebar mark.
 
 ## License
 
