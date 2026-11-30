@@ -3,6 +3,8 @@ import { Plus } from "lucide-react";
 import { useLiveEvents, useLoad, type Project } from "../api.ts";
 import { go } from "../App.tsx";
 import { Page } from "../components/page.tsx";
+import { ago } from "../components/ui.tsx";
+import { ContextColumn } from "../components/documents/ContextColumn.tsx";
 import { DocRow } from "../components/documents/DocRow.tsx";
 import { DocView } from "../components/documents/DocView.tsx";
 import { NewDocument } from "../components/documents/NewDocument.tsx";
@@ -13,6 +15,7 @@ import { Button } from "@/components/ui/button";
 export function ProjectWikiPage({ projectId, doc: docId }: { projectId: number; doc?: number }) {
   const { data: projects } = useLoad<Project[]>("/api/projects");
   const { data: docs, reload } = useLoad<DocList[]>("/api/documents");
+  const { data: index, reload: reloadIndex } = useLoad<{ chars: number; pages: number; updated_at: string | null }>(`/api/projects/${projectId}/wiki-index`);
   const [creating, setCreating] = useState(false);
   const open = openWikiPage(docs, projectId, docId);
   const selected = open?.id;
@@ -40,12 +43,16 @@ export function ProjectWikiPage({ projectId, doc: docId }: { projectId: number; 
     <Page
       title="Project wiki"
       purpose="What your agents know about this project. They read it with tools instead of getting it in every prompt, and update it when their work changes it."
-      facts={[{ value: project.name, label: "project" }, { value: String(projectPages(docs, projectId).length), label: "pages" }]}
+      facts={[
+        { value: String(projectPages(docs, projectId).length), label: "pages" },
+        ...(index?.updated_at ? [{ value: ago(index.updated_at), label: "updated" }] : []),
+        ...(index ? [{ value: `≈ ${Math.round(index.chars / 4).toLocaleString("en-US")}`, label: "tokens for the index agents see" }] : []),
+      ]}
       actions={<Button onClick={() => setCreating(true)}><Plus data-icon="inline-start" /> New page</Button>}
       bleed
     >
-      <div className="grid h-full min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[minmax(16rem,25%)_minmax(0,1fr)] lg:grid-rows-1">
-        <div className="max-h-64 min-h-0 overflow-auto border-b lg:max-h-none lg:border-r lg:border-b-0">
+      <div className="grid h-full min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] min-[1100px]:grid-cols-[280px_minmax(0,1fr)] min-[1100px]:grid-rows-1 min-[1300px]:grid-cols-[280px_minmax(0,1fr)_260px]">
+        <div className="max-h-64 min-h-0 overflow-auto border-b min-[1100px]:max-h-none min-[1100px]:border-r min-[1100px]:border-b-0">
           {sections.map((s) => {
             if (!s.many && s.pages.length === 0) return null;
             return (
@@ -60,9 +67,10 @@ export function ProjectWikiPage({ projectId, doc: docId }: { projectId: number; 
         </div>
         <div ref={pageScroll} className="min-h-0 overflow-auto p-6">
           {doc && doc.id === selected && (
-            <DocView key={doc.id} doc={doc} onChanged={() => { reload(); reloadDoc(); }} onDeleted={() => go(`wiki/${projectId}`)} />
+            <DocView key={doc.id} doc={doc} onChanged={() => { reload(); reloadDoc(); reloadIndex(); }} onDeleted={() => go(`wiki/${projectId}`)} />
           )}
         </div>
+        <ContextColumn doc={doc && doc.id === selected ? doc : null} decisionsEmpty={sections.find((s) => s.id === "decisions")?.pages.length === 0} />
       </div>
       {creating && <NewDocument projectId={projectId} onClose={() => setCreating(false)} onSaved={(created) => { setCreating(false); reload(); go(`wiki/${projectId}?doc=${created.id}`); }} />}
     </Page>
