@@ -4,6 +4,7 @@
 
 ### Changed
 
+- New look: Night shift colours and type.
 - Developers no longer ask before running a verify command of their project, written exactly as in the project settings (not when the project has an env file for checks). On the built-in engine this covers every such command; Claude Code agents get it for single plain commands, without quotes, `*`, `&&` or `;`.
 
 ## 1.8.0 (2026-11-29)
