@@ -8,12 +8,12 @@ AgentDesk is MIT licensed (see LICENSE). Copyright (c) 2026 Jan Romppanen. It us
 - ISC: 11
 - BSD-3-Clause: 6
 - BlueOak-1.0.0: 6
+- OFL-1.1: 3
 - 0BSD: 2
 - Apache-2.0: 2
 - (MIT AND Zlib): 1
 - (MIT OR GPL-3.0-or-later): 1
 - BSD: 1
-- OFL-1.1: 1
 
 | Package | Version | Licence |
 |---|---|---|
@@ -64,7 +64,9 @@ AgentDesk is MIT licensed (see LICENSE). Copyright (c) 2026 Jan Romppanen. It us
 | @floating-ui/dom | 1.8.0 | MIT |
 | @floating-ui/react-dom | 2.1.9 | MIT |
 | @floating-ui/utils | 0.2.12 | MIT |
+| @fontsource-variable/bricolage-grotesque | 5.3.0 | OFL-1.1 |
 | @fontsource-variable/roboto | 5.3.0 | OFL-1.1 |
+| @fontsource/instrument-sans | 5.3.0 | OFL-1.1 |
 | @hyzyla/pdfium | 3.0.0 | MIT |
 | @isaacs/nonrecursive-glob-match | 1.1.0 | BlueOak-1.0.0 |
 | @jridgewell/gen-mapping | 0.3.13 | MIT |
