@@ -41,7 +41,9 @@ export function DataFactoryPage({ projectId, tab, run }: { projectId: number; ta
   );
   return (
     <Page
-      title={<><span className="text-muted-foreground">{project.name}</span><span className="text-muted-foreground">/</span><h1 className="text-sm font-medium">Data factory</h1></>}
+      title="Data factory"
+      purpose="Find out which model answers your questions best: test cases in, every model answers, a judge scores, you vote, and the report tells you what to use."
+      facts={[{ value: project.name, label: "project" }]}
       actions={tabs}
       bleed
     >

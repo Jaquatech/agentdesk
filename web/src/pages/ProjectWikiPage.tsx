@@ -38,7 +38,9 @@ export function ProjectWikiPage({ projectId, doc: docId }: { projectId: number; 
 
   return (
     <Page
-      title={<><span className="text-muted-foreground">{project.name}</span><span className="text-muted-foreground">/</span><h1 className="text-sm font-medium">Project wiki</h1></>}
+      title="Project wiki"
+      purpose="What your agents know about this project. They read it with tools instead of getting it in every prompt, and update it when their work changes it."
+      facts={[{ value: project.name, label: "project" }, { value: String(projectPages(docs, projectId).length), label: "pages" }]}
       actions={<Button onClick={() => setCreating(true)}><Plus data-icon="inline-start" /> New page</Button>}
       bleed
     >

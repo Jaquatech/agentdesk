@@ -57,7 +57,7 @@ export function UsagePage() {
   const t = usage?.totals;
   const prompt = t ? t.tokens_in + t.cache_read + t.cache_write : 0;
   return (
-    <Page title="Usage & billing" width="wide" actions={
+    <Page title="Spend & limits" purpose="What your team costs, per day, per sprint and per model. Limits stop new model calls before they are crossed." width="wide" actions={
       <>
         <Choice label="Kind of work" size="sm" className="w-48" value={group} onValueChange={(v) => { setGroup(v); setOpenDay(null); }} options={GROUPS} />
         <Tabs value={String(days)} onValueChange={(v) => { setDays(Number(v)); setOpenDay(null); }}>

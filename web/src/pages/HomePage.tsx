@@ -8,7 +8,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 
 export function HomePage({ projects, onNewChat }: { projects: Project[]; onNewChat: (id: number) => void }) {
   return (
-    <Page title="Start">
+    <Page title="Start" purpose="Pick a project and start a chat with the planner; nothing is built until you approve it.">
       <div className="flex flex-col gap-1">
         <h2 className="text-base font-medium">What should the team build?</h2>
         <p className="text-sm text-muted-foreground">Pick a project and start a chat. The planner answers and proposes tasks; developer agents build them in their own branches and the reviewer checks each one before you merge.</p>

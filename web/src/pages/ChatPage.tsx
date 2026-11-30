@@ -15,7 +15,7 @@ import { Choice } from "../components/inputs.tsx";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
-import { SidebarTrigger } from "@/components/ui/sidebar";
+import { PageHeader } from "../components/PageHeader.tsx";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -174,11 +174,11 @@ export function ChatPage({ chatId, tab = "chat", projects, onChanged }: { chatId
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b bg-card px-3 py-2">
-        <SidebarTrigger />
-        <span className="truncate text-sm text-muted-foreground">{project?.name}</span>
-        <span className="text-muted-foreground">/</span>
-        <h1 className="truncate text-sm font-medium">{data.chat.title}</h1>
+      <PageHeader
+        title={data.chat.title}
+        purpose="Talk to the planner about what to build. It answers, asks, and proposes tasks; nothing starts until you approve."
+        facts={project ? [{ value: project.name, label: "project" }] : undefined}
+        actions={<div className="flex flex-wrap items-center justify-end gap-2">
         {!!data.usage?.tokens && (
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums" title={data.usage.last_prompt_chars > 0
             ? "Tokens of every call in this chat. The last prompt size is a rough count (about 4 characters per token) of the instructions and prompt on the latest call."
@@ -204,14 +204,14 @@ export function ChatPage({ chatId, tab = "chat", projects, onChanged }: { chatId
               ...planners.map((a) => ({ value: String(a.id), label: `Planner: ${a.name}${specialty(a.context) ? ` · ${specialty(a.context)}` : ""}` })),
             ]} />
         )}
-        <Tabs value={tab} onValueChange={setTab} className="ml-auto w-auto">
+        <Tabs value={tab} onValueChange={setTab} className="w-auto">
           <TabsList>
             <TabsTrigger value="chat"><MessageSquare data-icon="inline-start" /> Chat</TabsTrigger>
             <TabsTrigger value="tasks"><ListChecks data-icon="inline-start" /> Running tasks{active ? ` · ${active}` : ""}</TabsTrigger>
             <TabsTrigger value="office"><Building2 data-icon="inline-start" /> Office</TabsTrigger>
           </TabsList>
         </Tabs>
-      </header>
+        </div>} />
       <div className="flex min-h-0 flex-1 flex-col">
         {project?.process === "scrum" && <ScrumBar projectId={project.id} />}
         <div className="min-h-0 flex-1">

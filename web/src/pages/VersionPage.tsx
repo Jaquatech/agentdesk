@@ -13,7 +13,7 @@ export function VersionPage() {
   const { data } = useLoad<Version>("/api/version");
   const blocks = data ? parse(data.notes) : [];
   return (
-    <Page title="Version">
+    <Page title="Version" purpose="What changed in each release, and the packages this app is built from.">
       {data && (
         <p className="text-sm">
           You are running AgentDesk <b>{data.version ? `v${data.version}` : "(unknown version)"}</b>

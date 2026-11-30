@@ -38,7 +38,7 @@ for (const theme of ["dark", "light"] as const) test(`no accessibility violation
 const states: { name: string; route: string; open: (page: Page) => Promise<void> }[] = [
   { name: "edit project dialog", route: "#/projects", open: async (p) => { await p.getByText("Red Dust Gadgets").first().click(); } },
   { name: "new project dialog", route: "#/projects", open: async (p) => { await p.getByRole("button", { name: /New project/i }).first().click(); } },
-  { name: "edit agent dialog", route: "#/agents", open: async (p) => { await p.getByText("Nova").first().click(); } },
+  { name: "edit agent dialog", route: "#/agents", open: async (p) => { await p.getByRole("main").getByText("Nova").first().click(); } },
   { name: "agent gallery", route: "#/agents", open: async (p) => { await p.getByRole("button", { name: /Add from gallery/i }).click(); } },
   { name: "new provider dialog", route: "#/providers", open: async (p) => { await p.getByRole("button", { name: /New provider/i }).click(); } },
   { name: "new team dialog", route: "#/teams", open: async (p) => { await p.getByRole("button", { name: /New team/i }).click(); } },
@@ -47,13 +47,13 @@ const states: { name: string; route: string; open: (page: Page) => Promise<void>
   { name: "new agent: validation error", route: "#/agents", open: async (p) => {
     await p.getByRole("main").getByRole("button", { name: /^New/ }).first().click(); await p.getByRole("button", { name: "Save" }).click(); await expect(p.getByRole("dialog")).toBeVisible(); } },
   { name: "edit agent: max answer tokens empty", route: "#/agents", open: async (p) => {
-    await p.getByText("Nova").first().click();
+    await p.getByRole("main").getByText("Nova").first().click();
     await p.getByLabel("Max answer tokens").fill("");
     await p.getByRole("button", { name: "Save" }).click();
     await expect(p.getByRole("alert")).toBeInViewport();
   } },
   { name: "edit agent: max answer tokens over the limit", route: "#/agents", open: async (p) => {
-    await p.getByText("Nova").first().click();
+    await p.getByRole("main").getByText("Nova").first().click();
     await p.getByLabel("Max answer tokens").fill("128001");
     await p.getByRole("button", { name: "Save" }).click();
     await expect(p.getByRole("alert")).toBeInViewport();
@@ -90,7 +90,7 @@ for (const width of [1024, 768]) {
       await page.keyboard.press("Enter");
       await expect(page.getByText("Red Dust Gadgets").first()).toBeVisible();
       await page.goto("/#/agents");
-      await page.getByText("Nova").first().click();
+      await page.getByRole("main").getByText("Nova").first().click();
       const field = page.getByLabel("Max answer tokens");
       await expect(field).toBeVisible();
       await expect(field).toHaveValue("32000");

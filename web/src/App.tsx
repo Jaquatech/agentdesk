@@ -1,10 +1,12 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import { BarChart3, BookOpen, Bot, Database, Kanban, Users, Building2, FolderGit2, KeyRound, ListChecks, LogOut, MessageSquarePlus, Paperclip, Plus, Settings, ChevronDown, Info } from "lucide-react";
+import { BarChart3, BookOpen, Bot, Database, Kanban, Users, Building2, FolderGit2, KeyRound, ListChecks, LogOut, MessageSquarePlus, Paperclip, Plus, Settings, ChevronDown, Info, LayoutDashboard, Palette } from "lucide-react";
 import { get, post, closeLiveEvents, useLiveEvents, type Chat, type Project } from "./api.ts";
 import { LoginPage } from "./pages/LoginPage.tsx";
 import { HomePage } from "./pages/HomePage.tsx";
 import { ApprovalsBar } from "./components/Approvals.tsx";
 import { BudgetBar } from "./components/BudgetBar.tsx";
+import { StatusStrip } from "./components/StatusStrip.tsx";
+import { PageHeader } from "./components/PageHeader.tsx";
 import { Modal } from "./components/ui.tsx";
 import { ThemeToggle } from "./components/theme.tsx";
 import { SidebarRuns } from "./pages/dataFactory/SidebarRuns.tsx";
@@ -14,8 +16,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupAction, SidebarGroupContent, SidebarGroupLabel,
-  SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem,
-  SidebarProvider, SidebarRail, SidebarTrigger,
+  SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarMenuSub, SidebarMenuSubButton, SidebarMenuSubItem,
+  SidebarProvider, SidebarRail,
 } from "@/components/ui/sidebar";
 
 const ChatPage = lazy(() => import("./pages/ChatPage.tsx").then((m) => ({ default: m.ChatPage })));
@@ -89,7 +91,13 @@ function Shell({ route, username, demo, onSignOut }: { route: Route; username: s
     get<Record<string, string>>("/api/settings").then(setSettings);
   }, []);
   useEffect(() => { reload(); }, [reload, route.page]);
-  useLiveEvents((ev) => { if (ev.type === "message" || ev.type === "task") get<Chat[]>("/api/chats").then(setChats); });
+  const [attention, setAttention] = useState(0);
+  const loadAttention = useCallback(() => { get<unknown[]>("/api/tasks?group=attention").then((t) => setAttention(t.length)).catch(() => {}); }, []);
+  useEffect(() => { loadAttention(); }, [loadAttention, route.page]);
+  useLiveEvents((ev) => {
+    if (ev.type === "message" || ev.type === "task") get<Chat[]>("/api/chats").then(setChats);
+    if (ev.type === "task") loadAttention();
+  });
 
   const newChat = (projectId: number) => setNewChatFor(projectId);
   const startChat = async () => {
@@ -101,14 +109,16 @@ function Shell({ route, username, demo, onSignOut }: { route: Route; username: s
     go(`chat/${chat.id}`);
   };
 
-  const nav = (page: string, label: string, Icon: typeof Bot) => (
+  const nav = (page: string, label: string, Icon: typeof Bot, opts: { href?: string; active?: boolean; badge?: number } = {}) => (
     <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={route.page === page} tooltip={label}>
-        <a href={`#/${page}`}><Icon /> <span>{label}</span></a>
+      <SidebarMenuButton asChild isActive={opts.active ?? route.page === page} tooltip={label}>
+        <a href={opts.href ?? `#/${page}`}><Icon /> <span>{label}</span></a>
       </SidebarMenuButton>
+      {!!opts.badge && <SidebarMenuBadge className="bg-destructive text-white">{opts.badge}<span className="sr-only"> need attention</span></SidebarMenuBadge>}
     </SidebarMenuItem>
   );
 
+  const openTasks = (projectId: number) => chats.filter((c) => c.project_id === projectId).reduce((n, c) => n + (c.active_tasks ?? 0), 0);
   const activeChat = route.page === "chat" ? chats.find((c) => c.id === route.id) : undefined;
 
   return (
@@ -125,10 +135,12 @@ function Shell({ route, username, demo, onSignOut }: { route: Route; username: s
         </SidebarHeader>
         <SidebarContent>
           <SidebarGroup>
+            <SidebarGroupLabel>Today</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {nav("tasks", "Running tasks", ListChecks)}
+                {nav("home", "Mission control", LayoutDashboard, { active: route.page === "home" })}
                 {nav("office", "Office", Building2)}
+                {nav("tasks", "Running tasks", ListChecks, { badge: attention })}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
@@ -151,6 +163,9 @@ function Shell({ route, username, demo, onSignOut }: { route: Route; username: s
                             <SidebarMenuButton className="min-w-0 flex-1" tooltip={p.name}>
                               <ChevronDown className={`transition-transform ${open ? "" : "-rotate-90"}`} />
                               <span className="truncate">{p.name}</span>
+                              <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground">
+                                {p.base_branch}{openTasks(p.id) ? ` · ${openTasks(p.id)} open` : ""}
+                              </span>
                             </SidebarMenuButton>
                           </CollapsibleTrigger>
                           <Button variant="ghost" size="icon-sm" className="shrink-0 group-data-[collapsible=icon]:hidden" title="New chat" onClick={() => setNewChatFor(p.id)}>
@@ -202,16 +217,34 @@ function Shell({ route, username, demo, onSignOut }: { route: Route; username: s
             </SidebarGroupContent>
           </SidebarGroup>
           <SidebarGroup>
-            <SidebarGroupLabel>Platform settings</SidebarGroupLabel>
+            <SidebarGroupLabel>Your AI team</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {nav("teams", "Teams", Users)}
-                {nav("agents", "Agents", Bot)}
-                {nav("providers", "Providers & keys", KeyRound)}
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild isActive={route.page === "agents"} tooltip="Agents & teams">
+                    <a href="#/agents"><Bot /> <span>Agents & teams</span></a>
+                  </SidebarMenuButton>
+                  <SidebarMenuSub>
+                    <SidebarMenuSubItem>
+                      <SidebarMenuSubButton asChild isActive={route.page === "teams"}>
+                        <a href="#/teams"><Users /> <span>Teams</span></a>
+                      </SidebarMenuSubButton>
+                    </SidebarMenuSubItem>
+                  </SidebarMenuSub>
+                </SidebarMenuItem>
+                {nav("providers", "Models & keys", KeyRound)}
+                {nav("usage", "Spend & limits", BarChart3)}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+          <SidebarGroup>
+            <SidebarGroupLabel>Settings</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
                 {nav("documents", "Documents", BookOpen)}
-                {nav("usage", "Usage & billing", BarChart3)}
-                {nav("projects", "Projects", FolderGit2)}
+                {nav("office-settings", "Office designer", Palette, { href: "#/settings", active: false })}
                 {nav("attachments", "Attachment handling", Paperclip)}
+                {nav("projects", "Projects", FolderGit2)}
                 {nav("settings", "Settings", Settings)}
                 {nav("version", "Version", Info)}
               </SidebarMenu>
@@ -241,6 +274,7 @@ function Shell({ route, username, demo, onSignOut }: { route: Route; username: s
         <div className="flex h-full min-h-0 flex-col">
           <ApprovalsBar />
           <BudgetBar />
+          <StatusStrip />
           {demo && (
             <div className="flex shrink-0 items-center gap-2 border-b bg-warning/15 px-4 py-1.5 text-xs text-foreground">
               <b>Demo mode</b>
@@ -285,10 +319,7 @@ function Shell({ route, username, demo, onSignOut }: { route: Route; username: s
 function OfficePage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3">
-        <SidebarTrigger />
-        <h1 className="text-sm font-medium">Office</h1>
-      </header>
+      <PageHeader title="Office" purpose="Agents at desks are working on a task; everyone else is on a break somewhere. Click a person to see what they are doing." />
       <div className="min-h-0 flex-1"><Office /></div>
     </div>
   );

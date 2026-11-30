@@ -30,7 +30,7 @@ export function TeamsPage() {
   useEffect(load, []);
 
   return (
-    <Page title="Teams" actions={<Button onClick={() => setEditing({ name: "", description: "", member_ids: [] })}><Plus data-icon="inline-start" /> New team</Button>}>
+    <Page title="Teams" purpose="Who plans, builds and reviews together. A project or a chat can use a team; without one, every enabled agent is available." actions={<Button onClick={() => setEditing({ name: "", description: "", member_ids: [] })}><Plus data-icon="inline-start" /> New team</Button>}>
       <p className="text-sm text-muted-foreground">
         A team's planner answers the chats of its projects and hands tasks only to the team's developers; its reviewer checks them.
         Pick a project's team under <a href="#/projects">Projects</a>; a chat can switch team in its header. Add agents under <a href="#/agents">Agents</a> (or from the gallery there).

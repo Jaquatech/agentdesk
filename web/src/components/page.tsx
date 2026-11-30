@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { SidebarTrigger } from "@/components/ui/sidebar";
+import { PageHeader } from "./PageHeader.tsx";
 
 /** Page frame: header with the sidebar trigger, then a scrolling body. */
-export function Page({ title, actions, children, width = "narrow", bleed }: {
+export function Page({ title, purpose, facts, actions, children, width = "narrow", bleed }: {
   title: ReactNode;
+  /** One sentence: what the page is for. */
+  purpose?: string;
+  facts?: { value: string; label: string }[];
   actions?: ReactNode;
   children: ReactNode;
   width?: "narrow" | "wide" | "full";
@@ -13,11 +16,7 @@ export function Page({ title, actions, children, width = "narrow", bleed }: {
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-2 border-b bg-card px-3">
-        <SidebarTrigger />
-        <div className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium">{title}</div>
-        {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
-      </header>
+      <PageHeader title={title} purpose={purpose} facts={facts} actions={actions} />
       <div tabIndex={bleed ? undefined : 0} className={cn("min-h-0 flex-1", bleed ? "flex flex-col overflow-hidden" : "overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset")}>
         <div className={cn(
           "flex flex-col gap-4",
