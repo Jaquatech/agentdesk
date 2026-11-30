@@ -4,6 +4,7 @@
 
 ### Added
 
+- Mission control replaces the start page: the office with the team at work, what needs you (commands to allow, stopped tasks, tasks ready to merge), today's spend, the active sprint and what just happened. Without a project it shows the first steps.
 - The office has rooms: a room per team, lounge, kitchen, garden, spa with sauna, pool and gym, nine styles and a mascot.
 
 ### Changed
