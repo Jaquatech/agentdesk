@@ -7,7 +7,7 @@ Both use the same safety net: every task gets its own branch, the verify command
 ## Free chat: quick changes
 
 1. **You ask** in the project's chat. The team's planner reads the code and proposes tasks.
-2. **You press Run plan.** Each task starts on its own branch and worktree.
+2. **You press Start N tasks.** Each task starts on its own branch and worktree.
 3. **A developer builds it**, the verify commands run, the reviewer approves or asks for changes (up to the fix rounds set in Settings).
 4. **You press Merge.** GitHub projects get a pull request first.
 

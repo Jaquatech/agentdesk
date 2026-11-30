@@ -198,7 +198,7 @@ Then restart the server (Ctrl+C, `npm start`). The database updates itself on st
    A check that fails because of the setup (a missing variable, a missing script, a command not found) cannot be fixed
    by the developer, so the task stops at once as *needs attention* with the reason, instead of starting new rounds.
    Fix the project setting and press Retry.
-6. Start a chat in the project. The planner answers and proposes tasks; press **Run plan** (or turn on "Run plans
+6. Start a chat in the project. The planner answers and proposes tasks; press **Start N tasks** (or turn on "Run plans
    right away" in Settings).
    Each reply sends only the last **16** messages of that chat. Change it under Settings → **Messages sent from a chat**
    (from 6 to 40). A smaller number costs fewer tokens. The project journal, the wiki index and the task list are included
@@ -219,7 +219,7 @@ The wiki lives in the local database. **Documents** (under Settings) shows only 
 ## How a task runs
 
 ```
-chat message → planner (read-only) → tasks (proposed) → Run plan
+chat message → planner (read-only) → tasks (proposed) → Start tasks
   → worktree + branch task/<slug>  → setup commands (first round)
   → developer edits files          → after-build commands → commit, only if every changed file is inside the task's paths
   → verify commands (all must pass; a failure goes back to the developer as a fix round)
@@ -428,7 +428,7 @@ Agents never get a free hand. Every rule below is enforced by the server, not by
    `/api/approvals`. Stopping the task, or restarting the server while a request is open, counts as *expired*.
    With *Ask me* off, such commands are refused automatically. (`server/src/orchestrator/orchestrator.ts`, `askUser`/`decide`)
 4. **Only the task's paths are committed.** After a developer finishes, AgentDesk commits the changes only if every
-   changed file is inside the task's paths (set by the planner, editable before *Run plan*) plus the project's
+   changed file is inside the task's paths (set by the planner, editable before *Start N tasks*) plus the project's
    *always-allowed paths*. Otherwise nothing is committed and the task fails with the list of files.
    (`server/src/orchestrator/git.ts`, `commitChanges`)
 5. **Checks gate the review.** The project's verify commands run in the worktree after each round; all must pass
