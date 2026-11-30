@@ -3,14 +3,14 @@ import { createPortal } from "react-dom";
 import { ClipboardCopy, Code, Download, FileSpreadsheet, FileText, Printer } from "lucide-react";
 import { get, useLoad } from "../../api.ts";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { Field } from "../../components/ui.tsx";
 import { Choice } from "../../components/inputs.tsx";
 import { hasEnded } from "./judge.ts";
 import { localTime } from "./localTime.ts";
-import { fenced, reportUrl, unvoted, type ReportResponse } from "./report.ts";
+import { fenced, recommend, reportUrl, unvoted, type ReportResponse } from "./report.ts";
 import { ReportView } from "./ReportView.tsx";
 import { CompareView } from "./CompareView.tsx";
 import { compareUrl, orderSides, type CaseFilter, type CompareResponse } from "./compare.ts";
@@ -127,10 +127,33 @@ function RunReportView({ runId, projectId, others }: { runId: number; projectId:
   const markdownText = comparing ? comparing.markdown : markdown;
   const pickOther = (v: string) => { setOther(v === "none" ? "" : v); setSwapped(false); setJudgeA(null); setJudgeB(null); setCmp(null); setCmpError(null); };
   const judgeOptions = (list: { id: number; model: string; created_at: string; status: string }[]) =>
-    list.map((j) => ({ value: String(j.id), label: `${j.model} · ${localTime(j.created_at)} · ${j.status}` }));  const missing = unvoted(report);
+    list.map((j) => ({ value: String(j.id), label: `${j.model} · ${localTime(j.created_at)} · ${j.status}` }));
+  const missing = unvoted(report);
+  const verdict = sides ? null : recommend(report);
+  const exports = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant="outline" size="sm" onClick={() => copy(markdownText)}><ClipboardCopy /> Copy Markdown</Button>
+      <Button variant="outline" size="sm" onClick={() => copy(fenced(markdownText))}><Code /> Copy as code block</Button>
+      <Button asChild variant="outline" size="sm"><a href={url("md")} download><Download /> .md</a></Button>
+      <Button asChild variant="outline" size="sm"><a href={url("csv")} download><FileText /> CSV</a></Button>
+      <Button asChild variant="outline" size="sm"><a href={url("xlsx")} download><FileSpreadsheet /> Excel</a></Button>
+      <Button asChild variant="outline" size="sm"><a href={url("json")} download><Download /> JSON</a></Button>
+      <Button variant="outline" size="sm" onClick={() => window.print()}><Printer /> Print or save as PDF</Button>
+      <span role="status" className="text-sm text-muted-foreground">{copied}</span>
+    </div>
+  );
 
   return (
     <>
+      {verdict && (
+        <Card className="min-w-0 shrink-0">
+          <CardHeader><CardTitle><h2>Which model to use</h2></CardTitle></CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <p className="text-base font-medium">{verdict.sentence}</p>
+            {exports}
+          </CardContent>
+        </Card>
+      )}
       <Card className="min-w-0 shrink-0">
         <CardContent className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end gap-4">
@@ -171,16 +194,7 @@ function RunReportView({ runId, projectId, others }: { runId: number; projectId:
               </label>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => copy(markdownText)}><ClipboardCopy /> Copy Markdown</Button>
-            <Button variant="outline" size="sm" onClick={() => copy(fenced(markdownText))}><Code /> Copy as code block</Button>
-            <Button asChild variant="outline" size="sm"><a href={url("md")} download><Download /> .md</a></Button>
-            <Button asChild variant="outline" size="sm"><a href={url("csv")} download><FileText /> CSV</a></Button>
-            <Button asChild variant="outline" size="sm"><a href={url("xlsx")} download><FileSpreadsheet /> Excel</a></Button>
-            <Button asChild variant="outline" size="sm"><a href={url("json")} download><Download /> JSON</a></Button>
-            <Button variant="outline" size="sm" onClick={() => window.print()}><Printer /> Print or save as PDF</Button>
-            <span role="status" className="text-sm text-muted-foreground">{copied}</span>
-          </div>
+          {!verdict && exports}
         </CardContent>
       </Card>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

@@ -13,9 +13,10 @@ import { Choice, NoFillInput } from "../../components/inputs.tsx";
 import { localTime } from "./localTime.ts";
 import { priceLine, type PriceStatus } from "./models.ts";
 import { RunResults } from "./RunResults.tsx";
+import { ModelProgress, type ModelDone } from "./ModelProgress.tsx";
 import { firstApprovedVersion } from "./pipeline.ts";
 import { runName, RUNS_CHANGED } from "./sidebarRuns.ts";
-import { canStart, compareLine, estimateRange, formatUsd, progressPercent, statusLabel } from "./runs.ts";
+import { canStart, compareLine, estimateRange, formatUsd, statusLabel } from "./runs.ts";
 
 type RunRow = {
   id: number; name: string; status: string; dataset_name: string; version: number; est_low: number; est_high: number; cost_usd: number;
@@ -269,7 +270,15 @@ function RunView({ id, onChanged, onDeleted }: { id: number; onChanged: () => vo
   const [confirmOver, setConfirmOver] = useState(false);
   const [dialog, setDialog] = useState<"stop" | "delete" | null>(null);
 
-  const load = useCallback(() => get<Run>(`/api/eval-runs/${id}`).then((r) => { setRun(r); return r; }), [id]);
+  const [perModel, setPerModel] = useState<ModelDone[]>([]);
+  // The answers of each model come from the review summary (answers that worked); errors are in the overall line.
+  const load = useCallback(() => get<Run>(`/api/eval-runs/${id}`).then((r) => {
+    setRun(r);
+    if (r.status === "running") {
+      get<{ models: ModelDone[] }>(`/api/eval-runs/${id}/review-summary`).then((s) => setPerModel(s.models)).catch(() => {});
+    }
+    return r;
+  }), [id]);
   useEffect(() => { load().catch((e) => setError(message(e))); }, [load]);
 
   // Poll every 2 seconds while running; leaving the tab or the end of the run clears the timer.
@@ -308,7 +317,7 @@ function RunView({ id, onChanged, onDeleted }: { id: number; onChanged: () => vo
 
           {run.status === "running" && (
             <div className="flex flex-col gap-2">
-              <progress className="h-2 w-full accent-primary" aria-label="Progress" value={progressPercent(p.done_calls, p.total_calls)} max={100} />
+              <ModelProgress models={perModel.length > 0 ? perModel : run.models.map((m) => ({ run_model_id: m.id, model: m.model, provider_name: m.provider_name, answers: 0 }))} total={run.case_count} />
               <p>{p.done_calls} of {p.total_calls} answers, {p.error_calls} errors</p>
               <p>
                 Cost so far {formatUsd(p.cost_usd)}{run.cap_usd !== null && <> of a {formatUsd(run.cap_usd)} cap</>}. Estimate {estimateRange(run.estimate.low, run.estimate.high)}.
