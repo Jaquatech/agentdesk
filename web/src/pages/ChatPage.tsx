@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import Markdown from "react-markdown";
+import Markdown from "../components/Markdown.tsx";
 import { Building2, GitMerge, Milestone, NotebookPen, Paperclip, RotateCcw, ListChecks, MessageSquare, Play, Send, Trash2, Pencil } from "lucide-react";
 import { ApiError, get, post, put, del, parseJson, uploadAttachment, useLiveEvents, useLoad, type Agent, type Chat, type Message, type Project, type Task, type Team } from "../api.ts";
 import { clearDraft, getDraft, mergeById, setDraft, withSuggestion } from "../lib/chatDraft.ts";

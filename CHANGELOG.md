@@ -10,6 +10,9 @@
 
 ### Changed
 
+- Tables, task lists, strikethrough and bare links in chat messages, task summaries, reviews, specs, release notes and wiki pages now render as such. Before, a table an agent wrote showed up as one run-on paragraph. Wide tables scroll sideways inside the message.
+- Planner and product-manager answers start with what they need from you, ask questions as a numbered list with their default and status, and keep tables for comparisons (about 50 tokens more per call).
+
 - Check & approve review: each kind of finding has its own colour and name, the before and after text marks exactly what changes, and a likely surname the check missed is offered with one click to add it to your people list.
 
 - The Data factory is one loop: a stepper of seven numbered steps (Import, Check & approve, Models, Run, Judge, Your votes, Report) with a status line each, then Data rules. The Report step opens with a card that says which model to use and holds the export buttons; Your votes has large Good and Bad buttons; a running run shows one progress bar per model. The header shows the best pass rate, best value and this month's test spend.

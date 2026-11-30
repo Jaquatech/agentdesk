@@ -202,6 +202,17 @@
   padding: 0.05rem 0.3rem;
   border-radius: 0.25rem;
 }
+/* Tables (remark-gfm): scroll sideways inside the message instead of stretching it; long cells wrap. */
+.markdown .md-table { overflow-x: auto; margin: 0.6em 0; border: 1px solid var(--border); border-radius: var(--radius); }
+.markdown :where(table) { border-collapse: collapse; width: 100%; font-size: 0.85em; line-height: 1.4; }
+.markdown :where(th, td) { padding: 0.4rem 0.6rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); min-width: 4rem; max-width: 28rem; }
+.markdown :where(th) { background: var(--muted); font-weight: 600; white-space: nowrap; }
+.markdown :where(tr:last-child > td) { border-bottom: 0; }
+.markdown :where(tbody tr:nth-child(even)) { background: color-mix(in oklab, var(--muted) 40%, transparent); }
+.markdown :where(td:first-child) { white-space: nowrap; color: var(--muted-foreground); }
+.markdown :where(del) { opacity: 0.7; }
+.markdown :where(ul.contains-task-list) { list-style: none; padding-left: 0.25rem; }
+.markdown :where(input[type="checkbox"]) { margin-right: 0.35rem; vertical-align: middle; }
 
 .masked { -webkit-text-security: disc; }
 

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import Markdown from "react-markdown";
+import Markdown from "../../components/Markdown.tsx";
 import { ArrowDown, ArrowUp, Plus, RotateCcw } from "lucide-react";
 import { post, put, parseJson } from "../../api.ts";
 import { Field, ToneBadge, money } from "../../components/ui.tsx";

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import Markdown from "react-markdown";
+import Markdown from "../../components/Markdown.tsx";
 import { Plus, Rocket, ShieldCheck, Play, MessageSquare } from "lucide-react";
 import { get, post, put, del, useLiveEvents, type Agent, type Task } from "../../api.ts";
 import { Field, FooterGap, Modal, StatusBadge, ToneBadge, money } from "../../components/ui.tsx";

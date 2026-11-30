@@ -41,6 +41,10 @@ One line per decision, with the reason, so nobody raises it again. Add to it at 
 - **Data factory run costs:** a run with paid models needs a cost cap; an estimate over the cap can still be started on purpose; the run stops when the actual cost reaches the cap.
 - **A scrolling text box is a labelled `role="group"` with `tabIndex={0}`** so keyboard users can scroll it; lint allows `tabIndex` on `group` (and `tabpanel`) for this and nowhere else.
 
+- **Markdown from agents renders GitHub-style (`remark-gfm` 4.0.1), through one component `web/src/components/Markdown.tsx`.** Plain `react-markdown` follows CommonMark, which has no tables, so a table an agent wrote showed as one paragraph with its rows run together. Fixing the display costs no prompt tokens; asking agents to avoid tables would. `remark-gfm` 4.0.1: MIT, from the same unified team as `react-markdown`, about 70M downloads a week (23–29 Nov 2026), released 2025-02-10, about 1.7 MB installed with its `micromark`/`mdast` GFM packages, `npm audit` 0. Raw HTML stays off.
+
+- **Chat answers are laid out for a person: `REPLY_STYLE` in `prompts.ts`, on the `reply` field of `submit_plan` and `submit_backlog`.** It asks for one line on what the reader must do first, questions as a numbered list with default and status, and tables only to compare items (at most 4 columns). Cost: 217 characters, about 50 tokens on each planner and product-manager call, none on worker, review or security calls; it sits in the tool schema, which prompt caching covers after the first call. `test/replyStyle.test.ts` keeps it on both tools and under 240 characters.
+
 ## Known and open
 
 - Lint has no warnings left and the cap in `package.json` is 0, so a new warning fails CI. `any` is allowed in test files only (parsed JSON and loose fixtures). In `src` three places keep `any` on purpose, each with a comment saying why: the database rows (`db.ts`), request bodies (`Body` in routes, teams and Scrum) and the tool input from the model (`runTool`). Hook rules: effects keyed on a computed string or a caller's list carry a comment saying why.

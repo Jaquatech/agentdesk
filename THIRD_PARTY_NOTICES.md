@@ -2,7 +2,7 @@
 
 AgentDesk is MIT licensed (see LICENSE). Copyright (c) 2026 Jan Romppanen. It uses the packages below; each keeps its own licence, whose text ships with the package.
 
-- MIT: 337
+- MIT: 355
 - MPL-2.0: 12
 - BSD-2-Clause: 11
 - ISC: 11
@@ -230,6 +230,7 @@ AgentDesk is MIT licensed (see LICENSE). Copyright (c) 2026 Jan Romppanen. It us
 | entities | 4.5.0 | BSD-2-Clause |
 | esbuild | 0.28.2 | MIT |
 | escape-html | 1.0.3 | MIT |
+| escape-string-regexp | 5.0.0 | MIT |
 | estree-util-is-identifier-name | 3.0.0 | MIT |
 | extend | 3.0.2 | MIT |
 | fast-decode-uri-component | 1.0.1 | MIT |
@@ -287,7 +288,15 @@ AgentDesk is MIT licensed (see LICENSE). Copyright (c) 2026 Jan Romppanen. It us
 | lucide-react | 1.70.0 | ISC |
 | magic-string | 1.4.5 | MIT |
 | mammoth | 1.13.0 | BSD-2-Clause |
+| markdown-table | 3.1.0 | MIT |
+| mdast-util-find-and-replace | 3.0.5 | MIT |
 | mdast-util-from-markdown | 2.1.0 | MIT |
+| mdast-util-gfm | 3.1.0 | MIT |
+| mdast-util-gfm-autolink-literal | 2.1.2 | MIT |
+| mdast-util-gfm-footnote | 2.1.0 | MIT |
+| mdast-util-gfm-strikethrough | 2.0.1 | MIT |
+| mdast-util-gfm-table | 2.0.1 | MIT |
+| mdast-util-gfm-task-list-item | 2.0.1 | MIT |
 | mdast-util-mdx-expression | 2.0.1 | MIT |
 | mdast-util-mdx-jsx | 3.2.1 | MIT |
 | mdast-util-mdxjs-esm | 2.0.1 | MIT |
@@ -297,6 +306,13 @@ AgentDesk is MIT licensed (see LICENSE). Copyright (c) 2026 Jan Romppanen. It us
 | mdast-util-to-string | 4.0.0 | MIT |
 | micromark | 4.0.3 | MIT |
 | micromark-core-commonmark | 2.0.4 | MIT |
+| micromark-extension-gfm | 3.0.0 | MIT |
+| micromark-extension-gfm-autolink-literal | 2.1.0 | MIT |
+| micromark-extension-gfm-footnote | 2.1.0 | MIT |
+| micromark-extension-gfm-strikethrough | 2.1.0 | MIT |
+| micromark-extension-gfm-table | 2.1.2 | MIT |
+| micromark-extension-gfm-tagfilter | 2.0.0 | MIT |
+| micromark-extension-gfm-task-list-item | 2.1.0 | MIT |
 | micromark-factory-destination | 2.0.1 | MIT |
 | micromark-factory-label | 2.0.1 | MIT |
 | micromark-factory-space | 2.1.0 | MIT |
@@ -351,8 +367,10 @@ AgentDesk is MIT licensed (see LICENSE). Copyright (c) 2026 Jan Romppanen. It us
 | read-excel-file | 9.3.20 | MIT |
 | readable-stream | 2.3.8 | MIT |
 | real-require | 1.0.0 | MIT |
+| remark-gfm | 4.0.1 | MIT |
 | remark-parse | 11.0.0 | MIT |
 | remark-rehype | 11.1.2 | MIT |
+| remark-stringify | 11.0.0 | MIT |
 | require-from-string | 2.0.2 | MIT |
 | ret | 0.5.1 | MIT |
 | reusify | 1.1.0 | MIT |
