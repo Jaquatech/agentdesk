@@ -183,10 +183,7 @@ function NeedsYou({ items, onChanged }: { items: NeedsYouItem[]; onChanged: () =
                 <div className="font-medium">{i.title}</div>
                 <div className={i.kind === "approval" ? "font-mono text-xs break-all text-muted-foreground" : "truncate text-xs text-muted-foreground"}>{i.detail}</div>
                 <div className="flex flex-wrap gap-1.5">
-                  {i.kind === "approval" && <>
-                    <Button size="sm" disabled={busy === i.id} onClick={() => run(i.id, `/api/approvals/${i.id}`, { allow: true })}>Allow once</Button>
-                    <Button size="sm" variant="outline" disabled={busy === i.id} onClick={() => run(i.id, `/api/approvals/${i.id}`, { allow: false })}>Deny</Button>
-                  </>}
+                  {i.kind === "approval" && <span className="text-xs text-muted-foreground">Answer it in the bar above: allow once, always allow, or deny.</span>}
                   {i.kind === "ready" && <Button size="sm" disabled={busy === i.id} onClick={() => run(i.id, `/api/tasks/${i.id}/merge`)}><GitMerge data-icon="inline-start" /> Merge</Button>}
                   {i.kind !== "approval" && <Button size="sm" variant="outline" asChild><a href={`#/tasks?group=attention&task=${i.id}`}>Open task</a></Button>}
                 </div>
