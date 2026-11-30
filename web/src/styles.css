@@ -263,7 +263,7 @@
 .office-wrap {
   height: 100%;
   display: grid;
-  grid-template-rows: 1fr auto;
+  grid-template-rows: auto 1fr;
   background: #0e1210;
   color: #e6e9e3;
   font: 14px/1.5 "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
@@ -273,9 +273,32 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.office-canvas { width: 100%; height: 100%; display: block; }
-.office-stage { position: relative; min-height: 0; display: grid; place-items: center; overflow: hidden; }
-.office-wrap .empty { text-align: center; color: #cfd8d2; padding: 48px 16px; }
+/* The canvas fills the stage out of flow, so its pixel size never feeds back into the stage size. */
+.office-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.office-stage { position: relative; min-height: 0; overflow: hidden; }
+.office-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  background: #1c2320;
+  border-bottom: 1px solid #313b36;
+}
+.office-wrap .btn[aria-pressed="true"] { background: #2f6f6a; border-color: #5fb3aa; color: #fff; }
+.office-wrap .btn:focus-visible { outline: 2px solid #9fd3ff; outline-offset: 2px; }
+.office-empty {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: #1c2320;
+  border: 1px solid #313b36;
+  color: #cfd8d2;
+  text-align: center;
+}
+.office-card { position: absolute; right: 12px; top: 12px; width: 260px; }
 .office-wrap .card { background: #1c2320; border: 1px solid #313b36; border-radius: 8px; color: #e6e9e3; }
 .office-wrap .card-pad { padding: 16px; }
 .office-wrap .row { display: flex; gap: 12px; align-items: center; }
@@ -301,19 +324,3 @@
 }
 .office-wrap .btn.small { font-size: 12.5px; }
 .office-wrap .hint { color: #98a098; font-size: 12.5px; }
-.office-legend {
-  display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
-  padding: 10px 16px;
-  background: #1c2320;
-  border-top: 1px solid #313b36;
-  font-size: 12.5px;
-}
-.office-legend .who { display: inline-flex; gap: 6px; align-items: center; }
-.office-wrap .swatch, .office-legend .swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  display: inline-block;
-}
