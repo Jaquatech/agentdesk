@@ -1,5 +1,6 @@
 import type { AgentState } from "../bus.ts";
 import type { ChatProvider, ProviderKind, ToolDef } from "../providers/types.ts";
+import type { ShellKind } from "../orchestrator/shell.ts";
 
 export type AgentRow = {
   id: number; name: string; role: "planner" | "worker" | "reviewer"; provider_id: number | null;
@@ -17,6 +18,8 @@ export type ResolvedProvider = {
   chat?: ChatProvider;
 };
 
+export type OwnCommands = { commands: string[]; shell: ShellKind };
+
 export type EngineRequest = {
   agent: AgentRow;
   provider: ResolvedProvider;
@@ -33,6 +36,8 @@ export type EngineRequest = {
   signal?: AbortSignal;
   onActivity?: (state: AgentState, detail?: string) => void;
   onLog?: (line: string) => void;
+  /** The project's verify commands and shell. In write mode these exact lines run without asking: AgentDesk runs them itself. */
+  ownCommands?: OwnCommands;
   /** Asks the user before a command outside the allowed list (pauses the run). Absent = refuse. */
   askApproval?: (q: { kind: "command"; command: string; cwd: string }) => Promise<{ allowed: boolean; by?: string }>;
   /** Any agent working on a project may update that project's wiki. Absent = the tool is not offered. General pages are not writable here. Wiki writes do not touch the worktree, so read mode still gets this. */

@@ -10,7 +10,9 @@ describe("secret", () => {
     const key = "sk-" + "a1B2c3D4e5F6g7H8i9";
     expect(kinds(`key ${key} end`)).toEqual([["secret", key]]);
     expect(kinds("t ghp_abcdefghijklmnop1234")).toEqual([["secret", "ghp_abcdefghijklmnop1234"]]);
-    expect(kinds("AKIAABCDEFGHIJKLMNOP")).toEqual([["secret", "AKIAABCDEFGHIJKLMNOP"]]);
+    // Built from two pieces, so secret scanning does not report the made-up value.
+    const aws = "AKIA" + "ABCDEFGHIJKLMNOP";
+    expect(kinds(aws)).toEqual([["secret", aws]]);
     expect(kinds("xoxb-1234567890-abcdef")).toEqual([["secret", "xoxb-1234567890-abcdef"]]);
     const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl";
     expect(kinds(`Bearer ${jwt}`)).toEqual([["secret", jwt]]);
@@ -26,7 +28,8 @@ describe("secret", () => {
     expect(kinds("a ghu_abcdefghijklmnop1234")).toEqual([["secret", "ghu_abcdefghijklmnop1234"]]);
     expect(kinds("a ghs_abcdefghijklmnop1234")).toEqual([["secret", "ghs_abcdefghijklmnop1234"]]);
     expect(kinds("a ghr_abcdefghijklmnop1234")).toEqual([["secret", "ghr_abcdefghijklmnop1234"]]);
-    expect(kinds("ASIAABCDEFGHIJKLMNOP")).toEqual([["secret", "ASIAABCDEFGHIJKLMNOP"]]);
+    const awsTemporary = "ASIA" + "ABCDEFGHIJKLMNOP";
+    expect(kinds(awsTemporary)).toEqual([["secret", awsTemporary]]);
     const google = "AIza" + "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R";
     expect(google.length).toBe(39);
     expect(kinds(`k=${google}`)).toEqual([["secret", google]]);

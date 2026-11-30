@@ -382,7 +382,7 @@ Agents never get a free hand. Every rule below is enforced by the server, not by
 |---|---|---|---|
 | Read files | project folder | its task's worktree | its task's worktree |
 | Change files | no | its task's worktree | no |
-| Run commands | read-only git (`git diff/log/show/status`, `ls`) | its **allowed list**, others need your OK | read-only git, as planner |
+| Run commands | read-only git (`git diff/log/show/status`, `ls`) | its **allowed list** and the project's verify commands, others need your OK | read-only git, as planner |
 | Commit, push, merge | no | no | no |
 
 ### Rules and where they are enforced
@@ -393,6 +393,9 @@ Agents never get a free hand. Every rule below is enforced by the server, not by
 2. **Commands must be on the agent's allowed list** (Agents → *Allowed tools and commands*, Claude Code syntax:
    `Bash(npm test:*)` = every command starting with `npm test`, `Bash(npm test)` = exactly that command). Every part
    of a `&&` or `;` chain must match. Pipes (`|`), redirects (`>` `<`), backticks and `$( )` never match a rule.
+   A developer may also run each of the project's **verify commands** without asking, written exactly as in the
+   project: AgentDesk runs them itself after every build. Anything added to the line goes through the list. Not when
+   the project has an *Env file for checks*, because the developer is told not to run the checks then.
 3. **Anything else asks you first** (when the agent's *Ask me* switch is on, the default). The run pauses and a bar
    at the top of every page shows the agent, the task, the folder and the exact command:
    - **Allow once**: this command runs, this time only.
@@ -427,12 +430,16 @@ Agents never get a free hand. Every rule below is enforced by the server, not by
    planners and reviewers get nothing pre-approved. Commands the agent is allowed to run (such as `npm` or `python`)
    are not sandboxed and can reach other files. Headless Claude Code cannot stop to
    ask, so anything outside the list is refused, and each refused call is shown in red in the task's Activity.
+   A verify command is pre-approved here only when it is one plain command (letters, digits, spaces and
+   `. _ / \ : = @ + -`): one with quotes, `*`, `&&` or `;` is not.
    They read your own user settings only (`--setting-sources user`, so your user-level allow rules and hooks still
    apply). A repository's settings, hooks, skills and `.mcp.json` are ignored, and no MCP server is connected, your own included (`--strict-mcp-config`). Its `CLAUDE.md`
    and `.claude/CLAUDE.md` are passed as text, at most 20 000 characters, with a note that they grant no permissions.
 
 ### What the rules do not cover
 
+- **A developer can run a verify command during its build,** on files it has just changed and before the allowed-path
+  check, even when its list has no commands. Such a command runs with your user's rights.
 - **An allowed command can still do anything your user account can.** `Bash(python:*)`, `Bash(node:*)` or
   `Bash(npm run:*)` start programs that can read or write any file, including outside the worktree, and reach the
   network. Keep lists narrow (`npm test`, `dotnet test`) and prefer *Allow once* for anything unusual. Running agents

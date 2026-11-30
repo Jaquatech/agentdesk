@@ -65,6 +65,26 @@ describe("command allow-list", () => {
   });
 });
 
+describe("verify commands a developer may run", () => {
+  const own = { commands: [`node -e "process.exit(0)"`], shell: "auto" as const };
+  const run = (command: string, canWrite = true) =>
+    runTool("run_command", { command }, { cwd: tmpdir(), canWrite, commandPrefixes: [], ownCommands: own });
+
+  it("runs the exact line without asking", async () => {
+    const r = await run(`  node -e "process.exit(0)"  `);
+    expect(r.content).toContain("exit 0");
+  });
+
+  it("refuses anything but that exact line, and read-only agents", async () => {
+    for (const r of [
+      await run(`node -e "process.exit(0)" extra`),
+      await run(`node -e "process.exit(0)" && node -v`),
+      await run("node"),
+      await run(`node -e "process.exit(0)"`, false),
+    ]) expect(r.content).toContain("Command not allowed");
+  });
+});
+
 describe("paths and globs", () => {
   it("matches globs", () => {
     expect(globToRegex("**/*.ts").test("src/a/b.ts")).toBe(true);

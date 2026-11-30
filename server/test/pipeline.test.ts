@@ -87,7 +87,9 @@ describe("pipeline", { timeout: process.platform === "win32" ? 15_000 : 5_000 },
   it("plans, builds, verifies, reviews with one fix round, and merges locally", async () => {
     const { call, task } = await startChat(["git diff --quiet HEAD"]);
     let reviews = 0;
+    const preApproved: unknown[] = [];
     script = (req) => {
+      preApproved.push(req.ownCommands?.commands);
       if (req.agent.role === "worker") {
         const f = join(req.cwd, "src", "hello.txt");
         mkdirSync(join(req.cwd, "src"), { recursive: true });
@@ -111,6 +113,8 @@ describe("pipeline", { timeout: process.platform === "win32" ? 15_000 : 5_000 },
     const ready = ctx.db.prepare("SELECT plan FROM messages WHERE chat_id = ? AND role = 'event' AND content LIKE '%is ready to merge%'").get(task.chat_id) as { plan: string };
     expect(JSON.parse(ready.plan).merge_ids).toEqual([task.id]);
     expect(calls).toEqual(["planner:read", "worker:write", "reviewer:read", "worker:write", "reviewer:read"]);
+    // only the developer gets the verify commands to run without asking
+    expect(preApproved).toEqual([["git diff --quiet HEAD"], undefined, ["git diff --quiet HEAD"], undefined]);
     expect(readFileSync(join(done.worktree, "src", "hello.txt"), "utf8").replace(/\r\n/g, "\n")).toBe("hello, world\n");
 
     const merged = await call("POST", `/api/tasks/${task.id}/merge`);
@@ -281,8 +285,10 @@ describe("pipeline", { timeout: process.platform === "win32" ? 15_000 : 5_000 },
     writeFileSync(join(repo, ".env.test"), "A=1\n");
     ctx.db.prepare("UPDATE projects SET checks_env_file = '.env.test'").run();
     let seen = false;
+    let preApproved: unknown = "not called";
     script = (req) => {
       if (req.agent.role === "worker") {
+        preApproved = req.ownCommands;
         seen = seen || existsSync(join(req.cwd, ".env"));
         mkdirSync(join(req.cwd, "src"), { recursive: true });
         writeFileSync(join(req.cwd, "src", "b.txt"), "x");
@@ -296,6 +302,8 @@ describe("pipeline", { timeout: process.platform === "win32" ? 15_000 : 5_000 },
     expect(t.status).toBe("approved");
     expect(seen).toBe(false);
     expect(existsSync(join(t.worktree, ".env"))).toBe(false);
+    // the developer is told not to run these checks, so they are not pre-approved
+    expect(preApproved).toBeUndefined();
   });
 
   it("rejects an env file name that leaves the project folder", async () => {

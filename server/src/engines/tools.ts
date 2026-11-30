@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, readdirSync, lstatSync, realpathSync, mkdi
 import { join, relative, resolve, sep, dirname, basename } from "node:path";
 import type { ToolDef } from "../providers/types.ts";
 import type { AgentState } from "../bus.ts";
+import type { OwnCommands } from "./types.ts";
 import { runCommandLine, tail } from "../orchestrator/shell.ts";
 
 /** File and command tools for the built-in agent loop. Every path stays inside the working folder. */
@@ -14,6 +15,8 @@ export type ToolContext = {
   canWrite: boolean;
   commandPrefixes: string[];
   signal?: AbortSignal;
+  /** Whole command lines that run without asking, only when the agent may write: the project's verify commands. */
+  ownCommands?: OwnCommands;
   /** Asks the user about a command outside the allowed list; without it such commands are refused. */
   ask?: (command: string) => Promise<{ allowed: boolean; by?: string }>;
   /** Updates one project wiki page. Absent = write_wiki is refused. File writes stay behind canWrite. */
@@ -284,14 +287,17 @@ export async function runTool(name: string, input: Record<string, any>, ctx: Too
       }
       case "run_command": {
         const command = String(input.command ?? "");
-        if (!commandAllowed(command, ctx.commandPrefixes)) {
+        // The exact line, never a prefix: anything added to it goes through the allowed list.
+        const own = ctx.canWrite && !!ctx.ownCommands?.commands.some((c) => c.trim() !== "" && c.trim() === command.trim());
+        if (!own && !commandAllowed(command, ctx.commandPrefixes)) {
           if (!ctx.ask) throw new Error(`Command not allowed. Allowed prefixes: ${ctx.commandPrefixes.join(", ") || "(none)"}`);
           const answer = await ctx.ask(command);
           if (!answer.allowed) {
             throw new Error(`The user (${answer.by ?? "user"}) did not allow this command. Do the work without it, or say in your summary why it is needed.`);
           }
         }
-        const r = await runCommandLine(command, "auto", { cwd: ctx.cwd, timeoutMs: 15 * 60_000, signal: ctx.signal });
+        // A verify command runs in the project's shell, as it does in the checks.
+        const r = await runCommandLine(command, own ? ctx.ownCommands!.shell : "auto", { cwd: ctx.cwd, timeoutMs: 15 * 60_000, signal: ctx.signal });
         const out = tail(`${r.stdout}\n${r.stderr}`, 60);
         return { content: `exit ${r.code}${r.timedOut ? " (timed out)" : ""}\n${out}`, isError: r.code !== 0, activity: "running", detail: command.slice(0, 60) };
       }
