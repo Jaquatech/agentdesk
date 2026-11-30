@@ -75,6 +75,7 @@ export function ReviewPanel({ projectId }: { projectId: number }) {
                   <span className="truncate text-sm font-medium">{runName(r)}</span>
                   <span className="truncate text-xs text-muted-foreground">{r.dataset_name} v{r.version}</span>
                   <span className="text-xs text-muted-foreground">voted {s.voted} of {s.answers}</span>
+                  <span className="text-xs text-muted-foreground">agreement with the judge {percentText(s.agreement)}</span>
                 </button>
               </li>
             );
@@ -245,8 +246,8 @@ function AnswerCard({ item, focusRef, projectId, hideModels, previous, onVote, o
         </Field>
         <div className="flex flex-wrap gap-2">
           {previous && <Button variant="outline" disabled={busy} onClick={previous}>Previous</Button>}
-          <Button ref={revealed ? undefined : focusRef} disabled={busy} variant={item.vote?.verdict === "good" ? "default" : "outline"} onClick={() => run(() => onVote("good", note), "Vote saved: good.")}>Good</Button>
-          <Button disabled={busy} variant={item.vote?.verdict === "bad" ? "default" : "outline"} onClick={() => run(() => onVote("bad", note), "Vote saved: bad.")}>Bad</Button>
+          <Button size="lg" className="min-w-32" ref={revealed ? undefined : focusRef} disabled={busy} variant={item.vote?.verdict === "good" ? "default" : "outline"} onClick={() => run(() => onVote("good", note), "Vote saved: good.")}>Good</Button>
+          <Button size="lg" className="min-w-32" disabled={busy} variant={item.vote?.verdict === "bad" ? "default" : "outline"} onClick={() => run(() => onVote("bad", note), "Vote saved: bad.")}>Bad</Button>
           {revealed ? (
             <>
               <Button variant="outline" disabled={busy} onClick={() => run(onRemove, "Vote removed.")}>Remove vote</Button>

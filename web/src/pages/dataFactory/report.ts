@@ -69,3 +69,54 @@ export function unvoted(report: RunReport): number {
 export function reportUrl(runId: number, ext: string, judgeId: number | null, all: boolean): string {
   return `/api/eval-runs/${runId}/report.${ext}?${judgeId !== null ? `judge=${judgeId}&` : ""}all=${all ? 1 : 0}`;
 }
+
+export interface Recommendation { sentence: string; numbers: { model: string; pass_rate: number; cost_usd: number }[] }
+
+const usd = (n: number) => (n === 0 ? "$0" : n < 0.01 ? `$${n.toFixed(4)}` : `$${n.toFixed(2)}`);
+const GAP = 0.1;
+const TAG_GAP = 0.2;
+
+/** Pass rate of one model on the cases carrying a tag, or null without judged cases. */
+function tagRate(cases: ReportCase[], runModelId: number, tag: string): number | null {
+  const own = cases.filter((c) => c.run_model_id === runModelId && c.tags.includes(tag) && c.judge?.status === "ok" && c.judge.pass !== null);
+  return own.length === 0 ? null : own.filter((c) => c.judge?.pass === true).length / own.length;
+}
+
+/**
+ * What to use, from the judged models of one report: the cheapest model within 10 points of the best pass rate, the others with
+ * their numbers, and a tag where the two best models differ by 20 points or more and the other one wins. Null with fewer than two
+ * judged models.
+ */
+export function recommend(report: RunReport): Recommendation | null {
+  const ranked = report.models.filter((m) => m.pass_rate !== null && m.judged > 0).sort((a, b) => (b.pass_rate ?? 0) - (a.pass_rate ?? 0));
+  if (ranked.length < 2) return null;
+  const best = ranked[0];
+  const pick = ranked
+    .filter((m) => (m.pass_rate ?? 0) >= (best.pass_rate ?? 0) - GAP - 1e-9)
+    .sort((a, b) => a.cost_usd - b.cost_usd || (b.pass_rate ?? 0) - (a.pass_rate ?? 0))[0];
+  let sentence = `Use ${pick.model}: ${percent(pick.pass_rate)} pass at ${usd(pick.cost_usd)}`;
+  for (const m of ranked.filter((r) => r !== pick).slice(0, 2)) sentence += `, ${m.model} ${percent(m.pass_rate)} at ${usd(m.cost_usd)}`;
+  const [first, second] = ranked;
+  const tags = [...new Set(report.cases.flatMap((c) => c.tags))].sort();
+  let found: { model: string; tag: string; gap: number } | null = null;
+  for (const tag of tags) {
+    const a = tagRate(report.cases, first.run_model_id, tag);
+    const b = tagRate(report.cases, second.run_model_id, tag);
+    if (a === null || b === null || Math.abs(a - b) < TAG_GAP - 1e-9) continue;
+    const winner = a > b ? first : second;
+    if (winner !== pick && (!found || Math.abs(a - b) > found.gap)) found = { model: winner.model, tag, gap: Math.abs(a - b) };
+  }
+  if (found) sentence += `, ${found.model} when a case is tagged ${found.tag}`;
+  return { sentence, numbers: ranked.map((m) => ({ model: m.model, pass_rate: m.pass_rate ?? 0, cost_usd: m.cost_usd })) };
+}
+
+/** The two figures of the page header from the judged models of one report; null when nothing is judged. */
+export function headlineFacts(report: RunReport | null): { bestPass: string; bestValue: string | null } | null {
+  const judged = (report?.models ?? []).filter((m) => m.pass_rate !== null && m.judged > 0);
+  if (judged.length === 0) return null;
+  const top = judged.reduce((a, b) => ((b.pass_rate ?? 0) > (a.pass_rate ?? 0) ? b : a));
+  const free = judged.filter((m) => m.cost_usd === 0 && (m.pass_rate ?? 0) >= 0.8).sort((a, b) => (b.pass_rate ?? 0) - (a.pass_rate ?? 0))[0];
+  const paid = judged.filter((m) => m.cost_usd > 0).sort((a, b) => (b.pass_rate ?? 0) / b.cost_usd - (a.pass_rate ?? 0) / a.cost_usd)[0];
+  const value = free ?? paid;
+  return { bestPass: percent(top.pass_rate), bestValue: value ? value.model : null };
+}

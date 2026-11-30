@@ -17,10 +17,12 @@ async function signIn(page: Page) {
 
 // "Demo run" but not "Demo run, shorter prompt".
 const DEMO_RUN = /^Demo run(?!,)/;
+// The seven steps of the loop in order, then Data rules.
 const TABS = [
-  ["import", "Import"], ["datasets", "Datasets"], ["rules", "Data rules"], ["models", "Models"], ["judge", "Judge"],
-  ["runs", "Runs"], ["review", "Review"], ["reports", "Reports"],
+  ["import", "Import"], ["datasets", "Check & approve"], ["models", "Models"], ["runs", "Run"], ["judge", "Judge"],
+  ["review", "Your votes"], ["reports", "Report"], ["rules", "Data rules"],
 ] as const;
+const steps = (page: Page) => page.getByRole("navigation", { name: "Data factory steps" });
 
 test("every Data factory tab opens by address and shows its own text", async ({ page }) => {
   const problems = await signIn(page);
@@ -41,10 +43,26 @@ test("every Data factory tab opens by address and shows its own text", async ({ 
   };
   for (const [id, label] of TABS) {
     await page.goto(`/#/data-factory/1?tab=${id}`);
-    await expect(page.getByRole("tab", { name: label, exact: true })).toHaveAttribute("aria-selected", "true");
+    await expect(steps(page).locator("[aria-current]")).toContainText(label);
     await shows[id]();
   }
   expect(problems).toEqual([]);
+});
+
+test("the stepper has seven numbered steps in order, then Data rules", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/#/data-factory/1?tab=datasets");
+  const items = steps(page).getByRole("listitem");
+  await expect(items).toHaveCount(8);
+  for (const [i, [, label]] of TABS.entries()) {
+    const item = items.nth(i);
+    await expect(item).toContainText(label);
+    if (i < 7) await expect(item).toContainText(String(i + 1));
+    else await expect(item.getByRole("link")).toHaveAttribute("href", /tab=rules/);
+  }
+  await expect(steps(page).locator('[aria-current="step"]')).toContainText("Check & approve");
+  await page.goto("/#/data-factory/1?tab=rules");
+  await expect(steps(page).locator('[aria-current="page"]')).toContainText("Data rules");
 });
 
 test("data rules: Input and Output are tall and Disable sits on the rule's name line", async ({ page }) => {
@@ -67,16 +85,17 @@ test("data rules: Input and Output are tall and Disable sits on the rule's name 
   expect(Math.abs((b!.y + b!.height / 2) - (heading!.y + heading!.height / 2))).toBeLessThan(heading!.height);
 });
 
-test("the header tabs change the address and the selected tab", async ({ page }) => {
+test("the step links change the address and the current step", async ({ page }) => {
   await signIn(page);
   await page.goto("/#/data-factory/1?tab=datasets");
-  await page.getByRole("tab", { name: "Runs", exact: true }).click();
+  const current = steps(page).locator('[aria-current="step"]');
+  await steps(page).getByRole("link", { name: /^Run\b/ }).click();
   await expect(page).toHaveURL(/#\/data-factory\/1\?tab=runs/);
-  await expect(page.getByRole("tab", { name: "Runs", exact: true })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("tab", { name: "Reports", exact: true }).click();
+  await expect(current).toContainText("Run");
+  await steps(page).getByRole("link", { name: /^Report\b/ }).click();
   await expect(page).toHaveURL(/#\/data-factory\/1\?tab=reports/);
-  await expect(page.getByRole("tab", { name: "Reports", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("tab", { name: "Runs", exact: true })).toHaveAttribute("aria-selected", "false");
+  await expect(current).toContainText("Report");
+  await expect(steps(page).locator("[aria-current]")).toHaveCount(1);
 });
 
 test("datasets: the unapproved sample says so and the approved one lists its cases", async ({ page }) => {

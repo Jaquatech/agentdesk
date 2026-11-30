@@ -13,6 +13,10 @@ describe("data factory sections", () => {
     expect(sectionFromTab("nope")).toBe("datasets");
   });
   it("keeps the planned order", () => {
-    expect(SECTIONS.map((s) => s.id)).toEqual(["import", "datasets", "rules", "models", "judge", "runs", "review", "reports"]);
+    expect(SECTIONS.map((s) => s.id)).toEqual(["import", "datasets", "models", "runs", "judge", "review", "reports", "rules"]);
+  });
+  it("numbers the seven steps and leaves Data rules out", () => {
+    expect(SECTIONS.map((s) => s.step)).toEqual([1, 2, 3, 4, 5, 6, 7, undefined]);
+    expect(SECTIONS.map((s) => s.label)).toEqual(["Import", "Check & approve", "Models", "Run", "Judge", "Your votes", "Report", "Data rules"]);
   });
 });
