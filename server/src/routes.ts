@@ -19,7 +19,7 @@ import { commandProblem, envFileCandidates, folderOnDisk, suggestSetup, suggestV
 import { validEnvFileName } from "./orchestrator/envFile.ts";
 import { blockingTask } from "./orchestrator/overlap.ts";
 import { taskToMarkdown } from "./taskExport.ts";
-import { applyReleasePage, applyTaskPage, ensureProjectPages, refreshLinks, syncTaskPage } from "./documents.ts";
+import { applyReleasePage, applyTaskPage, ensureProjectPages, projectWikiContext, refreshLinks, syncTaskPage } from "./documents.ts";
 import { appVersion } from "./version.ts";
 import { readThirdParty, repoRoot } from "./licenses.ts";
 import { parseMaxAnswerTokens } from "./answerLimit.ts";
@@ -338,6 +338,13 @@ export function registerRoutes(app: FastifyInstance, db: DB, vault: Vault, orch:
     FROM documents d LEFT JOIN projects p ON p.id = d.project_id`;
   app.get("/api/documents", async () =>
     db.prepare(`${docRow} ORDER BY d.kind, COALESCE(p.name, ''), d.title`).all());
+  // Size of the index agents get for a project (the same text callAgent builds), for the wiki header.
+  app.get("/api/projects/:id/wiki-index", async (req, reply) => {
+    const projectId = id((req.params as Body).id);
+    if (!db.prepare("SELECT id FROM projects WHERE id = ?").get(projectId)) return bad(reply, "No such project", 404);
+    const stats = db.prepare("SELECT COUNT(*) AS pages, MAX(updated_at) AS updated_at FROM documents WHERE project_id = ?").get(projectId) as { pages: number; updated_at: string | null };
+    return { chars: projectWikiContext(db, projectId).length, pages: stats.pages, updated_at: stats.updated_at };
+  });
   app.get("/api/documents/:id", async (req, reply) => {
     const row = db.prepare(`${docRow} WHERE d.id = ?`).get(id((req.params as Body).id));
     if (!row) return bad(reply, "No such document", 404);
