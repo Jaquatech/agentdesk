@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react";
-import { BarChart3, BookOpen, Bot, Database, Kanban, Users, Building2, FolderGit2, KeyRound, ListChecks, LogOut, MessageSquarePlus, Paperclip, Plus, Settings, ChevronDown, Info, LayoutDashboard, Palette } from "lucide-react";
+import { BarChart3, BookOpen, Bot, Database, Kanban, Building2, FolderGit2, KeyRound, ListChecks, LogOut, MessageSquarePlus, Paperclip, Plus, Settings, ChevronDown, Info, LayoutDashboard, Palette } from "lucide-react";
 import { get, post, closeLiveEvents, useLiveEvents, type Chat, type Project } from "./api.ts";
 import { LoginPage } from "./pages/LoginPage.tsx";
 import { HomePage } from "./pages/HomePage.tsx";
@@ -22,7 +22,6 @@ import {
 
 const ChatPage = lazy(() => import("./pages/ChatPage.tsx").then((m) => ({ default: m.ChatPage })));
 const AgentsPage = lazy(() => import("./pages/AgentsPage.tsx").then((m) => ({ default: m.AgentsPage })));
-const TeamsPage = lazy(() => import("./pages/TeamsPage.tsx").then((m) => ({ default: m.TeamsPage })));
 const DocumentsPage = lazy(() => import("./pages/DocumentsPage.tsx").then((m) => ({ default: m.DocumentsPage })));
 const ProjectWikiPage = lazy(() => import("./pages/ProjectWikiPage.tsx").then((m) => ({ default: m.ProjectWikiPage })));
 const ProvidersPage = lazy(() => import("./pages/ProvidersPage.tsx").then((m) => ({ default: m.ProvidersPage })));
@@ -222,16 +221,9 @@ function Shell({ route, username, demo, onSignOut }: { route: Route; username: s
             <SidebarGroupContent>
               <SidebarMenu>
                 <SidebarMenuItem>
-                  <SidebarMenuButton asChild isActive={route.page === "agents"} tooltip="Agents & teams">
+                  <SidebarMenuButton asChild isActive={route.page === "agents" || route.page === "teams"} tooltip="Agents & teams">
                     <a href="#/agents"><Bot /> <span>Agents & teams</span></a>
                   </SidebarMenuButton>
-                  <SidebarMenuSub>
-                    <SidebarMenuSubItem>
-                      <SidebarMenuSubButton asChild isActive={route.page === "teams"}>
-                        <a href="#/teams"><Users /> <span>Teams</span></a>
-                      </SidebarMenuSubButton>
-                    </SidebarMenuSubItem>
-                  </SidebarMenuSub>
                 </SidebarMenuItem>
                 {nav("providers", "Models & keys", KeyRound)}
                 {nav("usage", "Spend & limits", BarChart3)}
@@ -290,10 +282,9 @@ function Shell({ route, username, demo, onSignOut }: { route: Route; username: s
             : route.page === "tasks" ? <TasksBoard key={`${route.group}-${route.task}`} group={route.group} task={route.task} />
             : route.page === "office" ? <OfficePage />
             : route.page === "office-settings" ? <OfficeDesignerPage onChanged={reload} />
-            : route.page === "teams" ? <TeamsPage />
             : route.page === "documents" ? <DocumentsPage id={route.id} builtin={route.tab} />
             : route.page === "guides" || route.page === "models" ? <DocumentsPage builtin={route.page === "models" || route.tab === "models" ? "models" : "cycle"} />
-            : route.page === "agents" ? <AgentsPage />
+            : route.page === "agents" || route.page === "teams" ? <AgentsPage key={route.page} tab={route.page === "teams" ? "teams" : "agents"} />
             : route.page === "providers" ? <ProvidersPage />
             : route.page === "projects" ? <ProjectsPage openNew={route.id === undefined && location.hash.includes("new")} onChanged={reload} />
             : route.page === "usage" ? <UsagePage />

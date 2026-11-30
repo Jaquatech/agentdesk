@@ -5,7 +5,6 @@ import { get, post, put, del, parseJson, type Agent, type Role, type Team } from
 import { Avatar, Field, FooterGap, Modal } from "../components/ui.tsx";
 import { lookFor } from "../office/palette.ts";
 import { Choice, NoFillInput } from "../components/inputs.tsx";
-import { Page } from "../components/page.tsx";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -18,8 +17,8 @@ const ROLES: { role: Role; label: string }[] = [
   { role: "reviewer", label: "Reviewer" },
 ];
 
-/** Teams: who plans, builds and reviews. A project picks its team; an agent can be in several teams. */
-export function TeamsPage() {
+/** Teams, the second tab of the Agents page: who plans, builds and reviews. A project picks its team; an agent can be in several teams. */
+export function TeamsPanel() {
   const [teams, setTeams] = useState<Team[] | null>(null);
   const [agents, setAgents] = useState<Agent[]>([]);
   const [editing, setEditing] = useState<Partial<Team> | null>(null);
@@ -30,11 +29,15 @@ export function TeamsPage() {
   useEffect(load, []);
 
   return (
-    <Page title="Teams" purpose="Who plans, builds and reviews together. A project or a chat can use a team; without one, every enabled agent is available." actions={<Button onClick={() => setEditing({ name: "", description: "", member_ids: [] })}><Plus data-icon="inline-start" /> New team</Button>}>
-      <p className="text-sm text-muted-foreground">
-        A team's planner answers the chats of its projects and hands tasks only to the team's developers; its reviewer checks them.
-        Pick a project's team under <a href="#/projects">Projects</a>; a chat can switch team in its header. Add agents under <a href="#/agents">Agents</a> (or from the gallery there).
-      </p>
+    <>
+      <div className="flex items-start gap-3">
+        <p className="text-sm text-muted-foreground">
+          Who plans, builds and reviews together. A project or a chat can use a team; without one, every enabled agent is available.
+          A team's planner answers the chats of its projects and hands tasks only to the team's developers; its reviewer checks them.
+          Pick a project's team under <a href="#/projects">Projects</a>; a chat can switch team in its header. Add agents on the Agents tab (or from the gallery there).
+        </p>
+        <Button className="ml-auto shrink-0" onClick={() => setEditing({ name: "", description: "", member_ids: [] })}><Plus data-icon="inline-start" /> New team</Button>
+      </div>
       {teams && teams.length === 0 && (
         <Empty>
           <EmptyHeader>
@@ -63,7 +66,7 @@ export function TeamsPage() {
                   {members.map((a) => (
                     <div key={a.id} className="flex min-w-0 items-center gap-2 py-0.5 text-sm" style={{ opacity: a.enabled ? 1 : 0.5 }}>
                       <Avatar look={lookFor(a.name, parseJson(a.appearance, {}))} size={24} />
-                      <span className="truncate">{a.name}</span>
+                      <span className="truncate">{a.name}{specialty(a.context) && <span className="text-muted-foreground"> · {specialty(a.context)}</span>}</span>
                       {lead === a.id && members.length > 1 && <Badge variant="outline" className="border-primary/40 text-primary-text">lead</Badge>}
                       {!a.enabled && <Badge variant="secondary">off</Badge>}
                     </div>
@@ -75,7 +78,7 @@ export function TeamsPage() {
         </Card>
       ))}
       {editing && <TeamForm team={editing} agents={agents} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
-    </Page>
+    </>
   );
 }
 

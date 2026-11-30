@@ -10,6 +10,9 @@
 
 ### Changed
 
+- Running tasks is a board with six columns (Queued, Building, Checks, Review, Needs you, Ready to merge). A card shows the four steps, who works on it and what it cost so far; Merge, Run, Retry and Open log are on the card, and a click opens the task in a side panel. Done, released and archived tasks are under the board as History.
+- Agents & teams is one page with two tabs. Agents are cards with the model, what each one is doing now, today's cost, the share of tasks approved in review round 1 (from this app's runs, shown from three tasks) and tasks done. The Teams link left the sidebar; `#/teams` opens the Teams tab. Specialties show after names.
+- "Recommended for a …" says so when AgentDesk does not know the provider's models, and is hidden in the demo.
 - New look: Night shift colours and type.
 - New frame for every page: a sidebar in four groups (Today, Projects, Your AI team, Settings), a live status strip (who is working, on what, today's spend) and a page header with a title and one sentence on what the page is for. **Providers & keys** is now **Models & keys**, **Usage & billing** is **Spend & limits**, and **Agents** is **Agents & teams**; **Running tasks** shows how many tasks need you.
 - Developers no longer ask before running a verify command of their project, written exactly as in the project settings (not when the project has an env file for checks). On the built-in engine this covers every such command; Claude Code agents get it for single plain commands, without quotes, `*`, `&&` or `;`.

@@ -141,10 +141,13 @@ export function advise(db: DB, o: { kind?: string; models: string[]; role: Role;
   const work: Work = o.role === "planner" ? "planning" : o.role === "reviewer" ? "review" : o.work ?? "backend";
   const all = new Set(o.models);
   const rows: Advice[] = [];
+  // True when at least one listed model is a chat model the guide knows: with none, "no recommendation" is not a verdict on the provider.
+  let recognised = false;
   for (const model of all) {
     if (/-\d{8}$/.test(model) && all.has(model.replace(/-\d{8}$/, ""))) continue; // the dated snapshot of an alias that is listed
     const r = classify(model, o.kind);
     if (!r || r.chat === false) continue;
+    recognised = true;
     rows.push({
       model, rule: r.id, label: r.label, rating: r.ratings[work], seen: r.seen.includes(work), start: r.start.includes(work),
       free: !!r.free, cloud: !!r.cloud, price: findPrice(db, model) ?? null, note: r.note,
@@ -156,7 +159,7 @@ export function advise(db: DB, o: { kind?: string; models: string[]; role: Role;
   const good = rows.filter((a) => a.rating >= 2).sort(rank);
   const limited = !good.length;
   const picked = limited ? rows.filter((a) => a.rating === 1).sort(rank) : good;
-  return { work, limited, rows: picked.slice(0, o.limit ?? 6) };
+  return { work, limited, recognised, rows: picked.slice(0, o.limit ?? 6) };
 }
 
 export function registerModelGuide(app: FastifyInstance, db: DB) {
@@ -166,7 +169,8 @@ export function registerModelGuide(app: FastifyInstance, db: DB) {
     // A developer's work type: the one asked for, else read from its Specialty line.
     const work = ORDER.includes(b.work as Work) ? (b.work as Work) : role === "worker" && typeof b.context === "string" ? guessWork(b.context) : undefined;
     const models = Array.isArray(b.models) ? b.models.map(String).slice(0, 500) : [];
-    return advise(db, { kind: String(b.kind ?? ""), models, role, work });
+    // The demo's models are scripted: a recommendation there would be noise, so the UI hides the box.
+    return { ...advise(db, { kind: String(b.kind ?? ""), models, role, work }), hidden: process.env.AGENTDESK_DEMO === "1" };
   });
 
   app.get("/api/model-guide", async () => {
