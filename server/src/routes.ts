@@ -23,6 +23,7 @@ import { applyReleasePage, applyTaskPage, ensureProjectPages, refreshLinks, sync
 import { appVersion } from "./version.ts";
 import { readThirdParty, repoRoot } from "./licenses.ts";
 import { parseMaxAnswerTokens } from "./answerLimit.ts";
+import { validOfficeLayout } from "./officeLayout.ts";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- request JSON; each route reads and validates the fields it needs
 type Body = Record<string, any>;
@@ -52,8 +53,13 @@ export function registerRoutes(app: FastifyInstance, db: DB, vault: Vault, orch:
   app.get("/api/version", async () => version);
   app.get("/api/licenses", async () => readThirdParty(repoRoot()));
   app.get("/api/settings", async () => getSettings(db));
-  app.put("/api/settings", async (req) => {
+  app.put("/api/settings", async (req, reply) => {
     const body = req.body as Body;
+    // checked first so a bad layout stores nothing, not even the other keys of the request
+    if ("office_layout" in body) {
+      const layout = String(body.office_layout ?? "");
+      if (layout !== "" && !validOfficeLayout(layout)) return bad(reply, "Office layout is not valid");
+    }
     for (const [k, v] of Object.entries(body)) {
       if (k === "chat_history_messages") setSetting(db, k, String(historyWindow(v)));
       else if (k === "rollup_agent_id" || k === "scan_reader_agent_id") {

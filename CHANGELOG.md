@@ -6,6 +6,7 @@
 
 - Mission control replaces the start page: the office with the team at work, what needs you (commands to allow, stopped tasks, tasks ready to merge), today's spend, the active sprint and what just happened. Without a project it shows the first steps.
 - The office has rooms: a room per team, lounge, kitchen, garden, spa with sauna, pool and gym, nine styles and a mascot.
+- Office designer (sidebar, Settings group): pick one of nine styles from live pictures, switch the mascot, set the sign (company name, colour, logo shape, symbol or picture) and design the rooms: add, rename, reorder, remove, assign a team, choose size and items, with a live preview that zooms to the selected room. The Office, Office features and Company logo cards left the Settings page.
 
 ### Changed
 

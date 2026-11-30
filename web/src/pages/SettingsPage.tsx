@@ -3,10 +3,6 @@ import { useEffect, useState } from "react";
 import { get, post, put, del, type Agent } from "../api.ts";
 import { Field } from "../components/ui.tsx";
 import { Page, Section } from "../components/page.tsx";
-import { OFFICE_STYLES } from "../office/palette.ts";
-import { FEATURE_LABELS } from "../office/layout.ts";
-import { LOGO_COLORS, LOGO_GLYPHS, LOGO_SHAPES, shrinkImage } from "../office/logo.ts";
-import { LogoMark } from "../office/LogoMark.tsx";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -41,77 +37,7 @@ export function SettingsPage({ onChanged }: { onChanged: () => void }) {
 
   return (
     <Page title="Settings" purpose="How the pipeline behaves: parallel tasks, review rounds, pushing and pull requests." actions={<><span className="text-xs text-muted-foreground">{saved}</span><Button onClick={save}>Save</Button></>}>
-      <Section title="Office">
-        <Card>
-          <CardContent className="flex flex-col gap-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Company name" hint="Shown on the office wall and in the sidebar."><Input autoComplete="off" value={s.company_name} onChange={(e) => set("company_name", e.target.value)} /></Field>
-              <Field label="Office style">
-                <Choice value={s.office_style} onValueChange={(v) => set("office_style", v)} options={Object.entries(OFFICE_STYLES).map(([k, v]) => ({ value: k, label: v.label }))} />
-              </Field>
-            </div>
-            <div className="flex gap-1.5">
-              {(() => { const o = OFFICE_STYLES[s.office_style] ?? OFFICE_STYLES.nordic; return [o.wall, o.floorA, o.desk, o.sofa, o.rug, o.sign].map((c, i) => <span key={i} className="h-4 w-7 rounded-sm" style={{ background: c }} />); })()}
-            </div>
-          </CardContent>
-        </Card>
-      </Section>
-
-      <Section title="Office features">
-        <Card>
-          <CardContent className="flex flex-col gap-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              {FEATURE_LABELS.map((f) => (
-                <label key={f.key} className="flex items-start gap-2 text-sm" title={f.hint}>
-                  <Checkbox className="mt-0.5" checked={s[`office_${f.key}`] !== "false"} onCheckedChange={(v) => set(`office_${f.key}`, v === true ? "true" : "false")} />
-                  <span><b>{f.label}</b><span className="block text-xs text-muted-foreground">{f.hint}</span></span>
-                </label>
-              ))}
-            </div>
-            <p className="text-xs text-muted-foreground">Idle agents walk to whatever is switched on: they play the arcade, try the slot machine, get coffee or sit on the sofa. Team rooms use the teams from the Teams page.</p>
-          </CardContent>
-        </Card>
-      </Section>
-
-      <Section title="Company logo">
-        <Card>
-          <CardContent>
-            <div className="flex flex-col gap-4 sm:flex-row">
-              <div className="grid size-32 shrink-0 place-items-center rounded-xl border bg-background"><LogoMark settings={s} size={96} /></div>
-              <div className="flex min-w-0 flex-1 flex-col gap-3">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Shape">
-                    <Choice value={s.logo_shape} onValueChange={(v) => set("logo_shape", v)} options={LOGO_SHAPES.map((o) => ({ value: o.key, label: o.label }))} />
-                  </Field>
-                  <Field label="Symbol">
-                    <Choice value={s.logo_glyph} onValueChange={(v) => set("logo_glyph", v)} options={LOGO_GLYPHS.map((o) => ({ value: o.key, label: o.label }))} />
-                  </Field>
-                </div>
-                <Field label="Colour" hint="Auto follows the office style.">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Button type="button" size="sm" variant={s.logo_color === "auto" ? "default" : "outline"} onClick={() => set("logo_color", "auto")}>Auto</Button>
-                    {LOGO_COLORS.map((c) => (
-                      <button key={c} type="button" title={c} aria-label={c} onClick={() => set("logo_color", c)}
-                        className="size-6 rounded-full" style={{ background: c, boxShadow: s.logo_color === c ? "0 0 0 2px var(--foreground)" : "0 0 0 2px transparent" }} />
-                    ))}
-                  </div>
-                </Field>
-                <Field label="Or use your own image" hint="PNG, JPG or SVG. It replaces the generated mark (shrunk to 256 px and stored in your local settings).">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Input type="file" aria-label="Upload a logo image" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
-                      try { set("logo_image", await shrinkImage(f)); } catch (err) { setMsg((err as Error).message); }
-                      e.target.value = "";
-                    }} />
-                    {s.logo_image && <Button type="button" variant="outline" size="sm" onClick={() => set("logo_image", "")}>Remove image</Button>}
-                  </div>
-                </Field>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </Section>
+      <p className="text-sm text-muted-foreground">The office now has its own page: <a href="#/office-settings">Office designer</a>.</p>
 
       <Section title="Work">
         <Card>

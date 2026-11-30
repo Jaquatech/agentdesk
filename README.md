@@ -325,14 +325,19 @@ The buttons above the picture are the rooms: **Whole office** shows everything, 
 the rest. Screen readers get a hidden list of every agent with role and state. With "reduce motion" set in your system,
 people jump to where they are going instead of walking.
 
-Settings > Office controls the **company name**, the **style** and the **company logo** (the colour of the sign on the
-lobby wall; the shape, symbol and picture are used in the sidebar). The office has nine styles: Nordic studio, Space
-station, Bali tropical, Modern glass, Startup garage, Rocket lab, Robotics factory, Model agency and Movie studio, each
-with its own colours, window view, lobby centrepiece and mascot. The Settings list still offers the older style names;
-any name that is not one of the nine shows as Nordic studio until the office designer replaces that list.
+The **Office designer** (sidebar, Settings group) controls the **style**, the **mascot**, the **sign** (company name,
+colour, and the logo shape, symbol and picture used in the sidebar) and the **rooms**. The office has nine styles:
+Nordic studio, Space station, Bali tropical, Modern glass, Startup garage, Rocket lab, Robotics factory, Model agency
+and Movie studio, each with its own colours, window view, lobby centrepiece and mascot; each style card is a small
+picture drawn by the office itself. Rooms: the lobby is always first and cannot be removed or moved; add a room by type,
+rename it (the name on the door), move it up or down, remove it, give a team room its team (desks are added by
+themselves, tables of four), and choose size and items for the others. Spa, pool and gym keep food out. The preview on
+the right is the real office with your draft; selecting a room zooms to it. "Save office" stores everything at once;
+"What gets saved" shows the JSON.
 
 The rooms come from the setting `office_layout` (JSON `{ rooms: [{ id, type, name, team?, size?, items? }] }`, at most 24
-rooms and 20 KB; unknown room types are dropped). Without it the layout is built from the older switches: a room per team
+rooms and 20 KB; the server refuses anything else with "Office layout is not valid", `server/src/officeLayout.ts`; the
+mascot is `office_mascot`). Without it the layout is built from the older switches: a room per team
 that has members (**Team rooms** off: none, everyone sits in an automatic "Hot desks" room), a lounge with the items you
 left on (plants, coffee corner, sofa and TV, coffee table, arcade and slot machine, beer and kombucha, decorations) and a
 kitchen. The slot machine and the arcade share one cabinet: turning either off removes it. Agents whose team has no room

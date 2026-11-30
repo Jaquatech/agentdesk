@@ -28,6 +28,7 @@ const ProjectWikiPage = lazy(() => import("./pages/ProjectWikiPage.tsx").then((m
 const ProvidersPage = lazy(() => import("./pages/ProvidersPage.tsx").then((m) => ({ default: m.ProvidersPage })));
 const ProjectsPage = lazy(() => import("./pages/ProjectsPage.tsx").then((m) => ({ default: m.ProjectsPage })));
 const AttachmentsPage = lazy(() => import("./pages/AttachmentsPage.tsx").then((m) => ({ default: m.AttachmentsPage })));
+const OfficeDesignerPage = lazy(() => import("./pages/OfficeDesignerPage.tsx").then((m) => ({ default: m.OfficeDesignerPage })));
 const SettingsPage = lazy(() => import("./pages/SettingsPage.tsx").then((m) => ({ default: m.SettingsPage })));
 const TasksBoard = lazy(() => import("./pages/TasksBoard.tsx").then((m) => ({ default: m.TasksBoard })));
 const UsagePage = lazy(() => import("./pages/UsagePage.tsx").then((m) => ({ default: m.UsagePage })));
@@ -242,7 +243,7 @@ function Shell({ route, username, demo, onSignOut }: { route: Route; username: s
             <SidebarGroupContent>
               <SidebarMenu>
                 {nav("documents", "Documents", BookOpen)}
-                {nav("office-settings", "Office designer", Palette, { href: "#/settings", active: false })}
+                {nav("office-settings", "Office designer", Palette)}
                 {nav("attachments", "Attachment handling", Paperclip)}
                 {nav("projects", "Projects", FolderGit2)}
                 {nav("settings", "Settings", Settings)}
@@ -288,6 +289,7 @@ function Shell({ route, username, demo, onSignOut }: { route: Route; username: s
             : route.page === "wiki" && route.id ? <ProjectWikiPage projectId={route.id} doc={route.doc} />
             : route.page === "tasks" ? <TasksBoard key={`${route.group}-${route.task}`} group={route.group} task={route.task} />
             : route.page === "office" ? <OfficePage />
+            : route.page === "office-settings" ? <OfficeDesignerPage onChanged={reload} />
             : route.page === "teams" ? <TeamsPage />
             : route.page === "documents" ? <DocumentsPage id={route.id} builtin={route.tab} />
             : route.page === "guides" || route.page === "models" ? <DocumentsPage builtin={route.page === "models" || route.tab === "models" ? "models" : "cycle"} />
