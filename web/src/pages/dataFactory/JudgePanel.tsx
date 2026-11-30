@@ -299,7 +299,6 @@ function NewJudging({ projectId, runs, loaded, onStarted }: { projectId: number;
                 options={opts.models.map((m) => ({ value: String(m.id), label: `${m.model} (${m.provider_name}, ${m.family})${m.same_family ? " - same family as a tested model" : ""}` }))} />
             </Field>
           )}
-          {judge?.same_family && <div><Badge variant="outline">same family as a tested model</Badge></div>}
           <Field label="Cost cap (USD)" hint="Optional. Not needed for free models.">
             <NoFillInput type="number" min={0} step="any" value={cap} onChange={(e) => { setCap(e.target.value); setConfirmOver(false); }} />
           </Field>
@@ -315,11 +314,18 @@ function NewJudging({ projectId, runs, loaded, onStarted }: { projectId: number;
           {input && current && <JudgeEstimateView est={current} model={judge?.model ?? ""} confirmOver={confirmOver} onConfirm={setConfirmOver} />}
           <p className="text-xs text-muted-foreground">One judge call per answer. It is a range, not an exact figure.</p>
           {error && <p role="alert" className="text-destructive">{error}</p>}
-          <div><Button onClick={() => void start()} disabled={busy || !input || !canStart(current ? asRunEstimate(current, judge?.model ?? "") : null, confirmOver)}>Start judging</Button></div>
+          {judge?.same_family && <p role="status" className="font-medium text-amber-800 dark:text-amber-300">Same model family as a tested model: its scores may favour that model.</p>}
+          <div><Button onClick={() => void start()} disabled={busy || !input || !canStart(current ? asRunEstimate(current, judge?.model ?? "") : null, confirmOver)}>{startLabel(runId, current)}</Button></div>
         </CardContent>
       </Card>
     </>
   );
+}
+
+/** The start button: what is judged and what it costs, from the estimate text of the panel; plain until an estimate is there. */
+function startLabel(runId: number | null, est: JudgeEstimate | null): string {
+  if (runId === null || !est || est.status === "missing") return "Start judging";
+  return `Judge run ${runId} · ${est.low === 0 && est.high === 0 ? "free" : `about ${estimateRange(est.low, est.high)}`}`;
 }
 
 /** The shape `canStart` reads: a missing price counts as a missing model. */
