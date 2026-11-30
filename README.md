@@ -166,7 +166,9 @@ Then restart the server (Ctrl+C, `npm start`). The database updates itself on st
 
 ## First start
 
-1. Create your local account (first user).
+1. Create your local account (first user). You land on **Mission control**, the start page: the office with your team at
+   work, **Needs you** (commands to allow, stopped tasks, approved tasks to merge), **Spend today**, the active sprint,
+   what just happened and **Start a chat**. Before the first project it lists these first steps as links.
 2. **Models & keys** (Your AI team): add a provider and paste its key. Press **Test connection**: the model list loads into the dropdown.
 3. **Agents**: create a planner, one or more developers and a reviewer, or press **Add from gallery** for ready-made
    ones (frontend, test writer, security reviewer, product manager, docs writer, Frends and Efecte developers, …).

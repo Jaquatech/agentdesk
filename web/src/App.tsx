@@ -298,7 +298,7 @@ function Shell({ route, username, demo, onSignOut }: { route: Route; username: s
             : route.page === "attachments" ? <AttachmentsPage />
             : route.page === "settings" ? <SettingsPage onChanged={reload} />
             : route.page === "version" ? <VersionPage />
-            : <HomePage projects={projects} onNewChat={newChat} />}
+            : <HomePage projects={projects} username={username} onNewChat={newChat} />}
           </Suspense>
         </div>
       </SidebarInset>
