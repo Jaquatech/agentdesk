@@ -32,10 +32,12 @@ const EMPTY: Record<TaskGroup, string> = {
 };
 
 /** Task list + detail. With `chatId` only that chat's tasks; without, every task across projects. */
-export function TaskPanel({ chatId, agents, initialGroup, initialTask }: { chatId?: number; agents: Agent[]; initialGroup?: string; initialTask?: number }) {
+export function TaskPanel({ chatId, agents, initialGroup, initialTask, groups }: { chatId?: number; agents: Agent[]; initialGroup?: string; initialTask?: number; groups?: TaskGroup[] }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [selected, setSelected] = useState<number | null>(initialTask ?? null);
-  const [group, setGroup] = useState<TaskGroup>(TABS.some((t) => t.id === initialGroup) ? (initialGroup as TaskGroup) : "active");
+  // `groups` limits the tabs (the board shows the working ones itself).
+  const tabs = groups ? TABS.filter((t) => groups.includes(t.id)) : TABS;
+  const [group, setGroup] = useState<TaskGroup>(tabs.some((t) => t.id === initialGroup) ? (initialGroup as TaskGroup) : tabs[0].id);
   const tasksRef = useRef<Task[]>([]);
   useEffect(() => { tasksRef.current = tasks; });
 
@@ -67,7 +69,7 @@ export function TaskPanel({ chatId, agents, initialGroup, initialTask }: { chatI
           <div className="border-b p-2">
             <Tabs value={group} onValueChange={(v) => setGroup(v as TaskGroup)}>
               <TabsList className="flex h-auto w-full flex-wrap">
-                {TABS.map((g) => <TabsTrigger key={g.id} value={g.id} title={g.hint}>{g.label}</TabsTrigger>)}
+                {tabs.map((g) => <TabsTrigger key={g.id} value={g.id} title={g.hint}>{g.label}</TabsTrigger>)}
               </TabsList>
             </Tabs>
           </div>

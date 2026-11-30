@@ -20,7 +20,11 @@ test("a sprint runs from a retried task to its release", async ({ page }) => {
   // Comet's task is waiting for the user. Retrying it asks before a command; Allow once lets it continue to a merge.
   await page.goto("/#/tasks?group=attention");
   await page.getByText("Cocoa Printer: marshmallow mode").first().click();
-  await page.getByRole("button", { name: "Retry" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Retry" }).click();
+  // The task opens in a side sheet that blocks the page behind it: close it to reach the approval banner.
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
   const banner = page.getByText(/Comet wants to run a command/);
   await expect(banner).toBeVisible({ timeout: 60_000 });
   // The approval banner is a state a user only reaches in this flow: scan it here.

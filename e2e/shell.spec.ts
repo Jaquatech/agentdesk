@@ -21,6 +21,6 @@ test("every page has its purpose sentence, the status strip and the sidebar link
     await expect(page.getByRole("main").getByText(/Today \$/).first()).toBeVisible();
     const sidebar = page.locator("[data-sidebar='sidebar']").first();
     await expect(sidebar.getByRole("link", { name: "Projects", exact: true })).toBeVisible();
-    await expect(sidebar.getByRole("link", { name: "Teams", exact: true })).toBeVisible();
+    await expect(sidebar.getByRole("link", { name: "Agents & teams", exact: true })).toBeVisible();
   }
 });

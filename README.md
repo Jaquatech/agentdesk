@@ -175,7 +175,7 @@ Then restart the server (Ctrl+C, `npm start`). The database updates itself on st
    Each agent has a provider, a model, its starting context (standing instructions), turn and time limits, a
    **Max answer tokens** limit (how long one reply may be), allowed tools, its teams and a look. One developer works on one task at a time; for three in parallel, create three
    (the form has **Duplicate**).
-4. **Teams** (optional): group agents, e.g. "Web" and "Integration", and pick each team's planner and reviewer.
+4. **Teams** (optional; the Teams tab of Agents & teams): group agents, e.g. "Web" and "Integration", and pick each team's planner and reviewer.
    An agent can be in several teams. Without teams, every enabled agent works on every project.
 5. **Projects**: pick a local git folder (Browse) or enter a GitHub / Azure DevOps URL, and the project's team. Add the
    verify commands (e.g. `npm test`) and setup commands (e.g. `npm ci`) that run in every task's worktree. Under the
@@ -303,7 +303,7 @@ you set the priority (▲▼)
   (the PI being delivered: its sprints and their tasks; a task opens with the same merge, retry, review and activity as Running
   tasks), **Releases** (released sprints with release notes and security review). A PI counts as current once one of its sprints
   has started; sprints without a PI are listed under *Without a PI*. Plan and start a sprint from its detail.
-- **Running tasks tabs.** *Done* = merged into a sprint branch, waiting for the sprint's release. *Released* = merged into the main
+- **Running tasks board.** Working tasks sit in six columns (Queued, Building, Checks, Review, Needs you, Ready to merge); the tabs below it are History. *Done* = merged into a sprint branch, waiting for the sprint's release. *Released* = merged into the main
   branch (tasks outside a sprint, and tasks of a released sprint). *Archive* = cancelled with nothing left to retry.
 - **Token use per sprint** (sprint detail, PI detail): tokens and cost by kind of work (product manager, refinement, development, QA,
   security, release notes). Refinement of an item counts for the sprint it went into; work before that shows as "not in any sprint yet".

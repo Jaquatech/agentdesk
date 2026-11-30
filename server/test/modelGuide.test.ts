@@ -61,6 +61,31 @@ describe("model guide", () => {
     expect(guessWork("You are a developer on the team.")).toBe("backend");
   });
 
+  it("says whether the guide knows any of the listed models", () => {
+    expect(advise(db, { kind: "ollama", models: ["somemodel", "bge-m3"], role: "worker" }).recognised).toBe(false);
+    const tooSmall = advise(db, { kind: "ollama", models: ["qwen3:4b"], role: "planner" });
+    expect(tooSmall.recognised).toBe(true);
+    expect(tooSmall.rows).toEqual([]);
+  });
+
+  it("hides the advice in demo mode", async () => {
+    const { buildApp } = await import("../src/index.ts");
+    const { app } = await buildApp({ dataDir: mkdtempSync(join(tmpdir(), "ad-guide-advice-")) });
+    const setup = await app.inject({ method: "POST", url: "/api/auth/setup", headers: { host: "localhost" }, payload: { username: "jan", password: "password123" } });
+    const cookie = String(setup.headers["set-cookie"]).split(";")[0];
+    const ask = async () => (await app.inject({ method: "POST", url: "/api/model-advice", headers: { cookie, host: "localhost" }, payload: { kind: "ollama", models: ["qwen3:8b"], role: "worker" } })).json();
+    const before = process.env.AGENTDESK_DEMO;
+    try {
+      delete process.env.AGENTDESK_DEMO;
+      expect((await ask()).hidden).toBe(false);
+      process.env.AGENTDESK_DEMO = "1";
+      expect((await ask()).hidden).toBe(true);
+    } finally {
+      if (before === undefined) delete process.env.AGENTDESK_DEMO; else process.env.AGENTDESK_DEMO = before;
+      await app.close();
+    }
+  });
+
   it("serves the guide with prices and your own run history", async () => {
     const { buildApp } = await import("../src/index.ts");
     const { app } = await buildApp({ dataDir: mkdtempSync(join(tmpdir(), "ad-guide-app-")) });

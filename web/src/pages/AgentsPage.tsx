@@ -7,6 +7,8 @@ import { Choice, ModelPicker, NoFillInput } from "../components/inputs.tsx";
 import { CapabilityBadges, useCapabilities } from "../components/Capabilities.tsx";
 import { ModelAdvice } from "../components/ModelAdvice.tsx";
 import { Page, Section } from "../components/page.tsx";
+import { TeamsPanel } from "./TeamsPage.tsx";
+import { RosterGrid, useRosterData } from "./agents/Roster.tsx";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -35,7 +37,9 @@ type GalleryItem = {
 };
 type Gallery = { categories: { id: string; label: string }[]; items: GalleryItem[] };
 
-export function AgentsPage() {
+export function AgentsPage({ tab: initialTab }: { tab?: "agents" | "teams" }) {
+  const [tab, setTab] = useState<"agents" | "teams">(initialTab ?? "agents");
+  const roster = useRosterData();
   const [agents, setAgents] = useState<Agent[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [templates, setTemplates] = useState<Templates | null>(null);
@@ -69,27 +73,24 @@ export function AgentsPage() {
   };
 
   return (
-    <Page title="Agents" purpose="Who is on your team, what model each one runs and how well it does here. Ratings come from real runs in this app." actions={<Button onClick={() => setGallery(true)} disabled={!templates}><Store data-icon="inline-start" /> Add from gallery</Button>}>
-      {providers.length === 0 && (
+    <Page title="Agents & teams" purpose="Who is on your team, what model each one runs and how well it does here. Ratings come from real runs in this app." width="wide"
+      actions={tab === "agents" ? <Button onClick={() => setGallery(true)} disabled={!templates}><Store data-icon="inline-start" /> Add from gallery</Button> : undefined}>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as "agents" | "teams")}>
+        <TabsList>
+          <TabsTrigger value="agents">Agents</TabsTrigger>
+          <TabsTrigger value="teams">Teams</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      {tab === "teams" && <TeamsPanel />}
+      {tab === "agents" && providers.length === 0 && (
         <Card><div className="px-4 text-sm">Add a provider first under <a href="#/providers">Providers &amp; keys</a>: agents call models through it.</div></Card>
       )}
-      {(["planner", "worker", "reviewer"] as Role[]).map((role) => (
+      {tab === "agents" && (["planner", "worker", "reviewer"] as Role[]).map((role) => (
         <Section key={role} title={ROLE_INFO[role].label} hint={ROLE_INFO[role].text}
           action={<Button variant="outline" onClick={() => startNew(role)} disabled={!templates}><Plus data-icon="inline-start" /> New</Button>}>
-          <Card className="gap-0 py-0">
-            {agents.filter((a) => a.role === role).length === 0 && <div className="px-4 py-3 text-sm text-muted-foreground">None yet.</div>}
-            {agents.filter((a) => a.role === role).map((a) => (
-              <button key={a.id} type="button" className="flex w-full items-center gap-3 border-b px-4 py-3 text-left last:border-b-0 hover:bg-muted" style={{ opacity: a.enabled ? 1 : 0.5 }} onClick={() => setEditing(a)}>
-                <Avatar look={lookFor(a.name, parseJson(a.appearance, {}))} size={36} />
-                <div className="min-w-0">
-                  <b>{a.name}</b>{!a.enabled && <Badge variant="secondary" className="ml-2">off</Badge>}
-                  {" "}{teams.filter((t) => a.team_ids?.includes(t.id)).map((t) => <Badge key={t.id} variant="outline" className="mr-1 border-primary/40 text-primary-text">{t.name}</Badge>)}
-                  <div className="text-xs text-muted-foreground">{a.provider_name ?? "no provider"} · <span className="font-mono">{a.model || "provider default"}</span></div>
-                </div>
-                <span className="ml-auto text-xs text-muted-foreground">{a.max_turns} turns · {a.timeout_min} min</span>
-              </button>
-            ))}
-          </Card>
+          {agents.filter((a) => a.role === role).length === 0
+            ? <div className="text-sm text-muted-foreground">None yet.</div>
+            : <RosterGrid agents={agents.filter((a) => a.role === role)} teams={teams} data={roster} onOpen={setEditing} />}
         </Section>
       ))}
       {gallery && <GalleryModal onClose={() => setGallery(false)} onPick={fromGallery} />}
@@ -151,7 +152,8 @@ function AgentForm({ agent, providers, teams, onClose, onSaved, onDuplicate }: {
   return (
     <Modal title={agent.id ? `Edit ${agent.name}` : `New ${ROLE_INFO[f.role as Role].label.toLowerCase()}`} onClose={onClose} wide
       footer={<>
-        {agent.id && <Button variant="destructive" onClick={remove}>Delete</Button>}
+        {/* The dark tint of the destructive variant is 4.2:1 on the dialog; a lighter one passes (the dialog is short enough now for the scan to reach this button). */}
+        {agent.id && <Button variant="destructive" className="dark:bg-destructive/10" onClick={remove}>Delete</Button>}
         {agent.id && <Button variant="outline" title="New agent with the same settings and a new name" onClick={() => {
           const rest = { ...agent, ...f, appearance: JSON.stringify({}), allowed_tools: JSON.stringify(tools.split("\n").map((x) => x.trim()).filter(Boolean)) };
           delete rest.id;
