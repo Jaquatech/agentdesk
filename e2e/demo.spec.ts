@@ -125,6 +125,9 @@ test("a dataset version is checked and approved before it can run", async ({ pag
   await expect(main.getByText("Not approved").first()).toBeVisible();
   await main.getByRole("button", { name: "Check for sensitive data" }).click();
   await expect(main.getByText("Email_1").first()).toBeVisible();
+  await expect(main.getByRole("table", { name: "Findings" }).getByText("email address").first()).toBeVisible();
+  await expect(main.getByRole("list", { name: "Changed cases" }).locator("mark").first()).toBeVisible();
+  await expect(main.getByText("Only surnames after a name in your list are suggested.")).toBeVisible();
   await main.getByRole("button", { name: "Approve", exact: true }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog.getByText(/permanently deleted/)).toBeVisible();

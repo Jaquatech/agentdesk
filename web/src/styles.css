@@ -324,3 +324,16 @@
 }
 .office-wrap .btn.small { font-size: 12.5px; }
 .office-wrap .hint { color: #98a098; font-size: 12.5px; }
+
+/* Sensitive-data review: kind tags and before/after marks. The word is always shown; colour only helps. */
+.kind-tone { display: inline-block; border-radius: 4px; padding: 1px 6px; font-size: 12px; border: 1px solid transparent; color: var(--foreground); }
+.kind-tone-live { background: color-mix(in srgb, var(--live) 20%, transparent); }
+.kind-tone-alert { background: color-mix(in srgb, var(--alert) 20%, transparent); }
+.kind-tone-info { background: color-mix(in srgb, var(--chart-3) 20%, transparent); }
+.kind-tone-violet { background: color-mix(in srgb, var(--chart-4) 20%, transparent); }
+.kind-tone-sodium { background: color-mix(in srgb, var(--primary) 20%, transparent); }
+.kind-tone-neutral { background: color-mix(in srgb, var(--muted-foreground) 20%, transparent); }
+.ba-before { background: color-mix(in srgb, var(--alert) 12%, transparent); border-radius: 4px; padding: 4px 6px; }
+.ba-after { background: color-mix(in srgb, var(--live) 12%, transparent); border-radius: 4px; padding: 4px 6px; }
+.ba-before mark { background: color-mix(in srgb, var(--alert) 35%, transparent); color: inherit; border-radius: 2px; }
+.ba-after mark { background: color-mix(in srgb, var(--live) 35%, transparent); color: inherit; border-radius: 2px; }
