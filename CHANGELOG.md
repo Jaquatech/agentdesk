@@ -10,6 +10,8 @@
 
 ### Changed
 
+- Check & approve review: each kind of finding has its own colour and name, the before and after text marks exactly what changes, and a likely surname the check missed is offered with one click to add it to your people list.
+
 - The Data factory is one loop: a stepper of seven numbered steps (Import, Check & approve, Models, Run, Judge, Your votes, Report) with a status line each, then Data rules. The Report step opens with a card that says which model to use and holds the export buttons; Your votes has large Good and Bad buttons; a running run shows one progress bar per model. The header shows the best pass rate, best value and this month's test spend.
 - Running tasks is a board with six columns (Queued, Building, Checks, Review, Needs you, Ready to merge). A card shows the four steps, who works on it and what it cost so far; Merge, Run, Retry and Open log are on the card, and a click opens the task in a side panel. Done, released and archived tasks are under the board as History.
 - Agents & teams is one page with two tabs. Agents are cards with the model, what each one is doing now, today's cost, the share of tasks approved in review round 1 (from this app's runs, shown from three tasks) and tasks done. The Teams link left the sidebar; `#/teams` opens the Teams tab. Specialties show after names.

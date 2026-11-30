@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { Field } from "../../components/ui.tsx";
 import { changedFields, countsLine, kindLabel, parseTermLines, requestBody, type Finding, type PreviewCase } from "./pipeline.ts";
+import { likelyMissedNames, splitMarks, toneFor, type Segment } from "./sensitiveView.ts";
 
 type CheckResult = {
   total_cases: number; changed_cases: number; finding_count: number;
@@ -15,6 +16,14 @@ type CheckResult = {
 };
 type ApproveResult = { version: { id: number; version: number }; original_deleted: boolean; kept_reason: string | null };
 type Terms = { people: string[]; terms: string[] };
+
+function KindTag({ kind, n = 2 }: { kind: string; n?: number }) {
+  return <span className={`kind-tone kind-tone-${toneFor(kind)}`}>{kindLabel(kind, n)}</span>;
+}
+
+function Marked({ parts }: { parts: Segment[] }) {
+  return <>{parts.map((p, i) => (p.mark ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}</>;
+}
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const toggled = (set: ReadonlySet<string>, key: string, on: boolean) => {
@@ -84,10 +93,10 @@ export function SensitiveReview({ projectId, versionId, versionNumber, onBack, o
     }
   };
 
-  const saveTerms = async () => {
+  const saveTerms = async (peopleText = people) => {
     setBusy(true);
     try {
-      await put(`/api/projects/${projectId}/sensitive-terms`, { people: parseTermLines(people), terms: parseTermLines(terms) });
+      await put(`/api/projects/${projectId}/sensitive-terms`, { people: parseTermLines(peopleText), terms: parseTermLines(terms) });
       setError(null);
       setAgain((x) => x + 1);
     } catch (e) {
@@ -110,6 +119,16 @@ export function SensitiveReview({ projectId, versionId, versionNumber, onBack, o
   };
 
   const kinds = [...new Set((result?.findings ?? []).map((f) => f.kind))];
+  const enabled = (f: Finding) => !offKinds.has(f.kind) && !offKeys.has(f.key);
+  const on = (result?.findings ?? []).filter(enabled);
+  const values = on.map((f) => f.value);
+  const placeholders = on.map((f) => f.placeholder);
+  const missed = likelyMissedNames(preview.flatMap((c) => changedFields(c).map((f) => f.after)), parseTermLines(people));
+  const addMissed = () => {
+    const text = `${people.trimEnd()}${people.trim() === "" ? "" : "\n"}${missed.join("\n")}`;
+    setPeople(text);
+    void saveTerms(text);
+  };
   const nothingToReplace = !result || result.changed_cases === 0;
   const shownAll = result !== null && preview.length >= result.changed_cases;
 
@@ -143,7 +162,7 @@ export function SensitiveReview({ projectId, versionId, versionNumber, onBack, o
               {kinds.map((k) => (
                 <label key={k} className="flex items-center gap-2">
                   <Checkbox checked={!offKinds.has(k)} onCheckedChange={(v) => setOffKinds(toggled(offKinds, k, v === true))} />
-                  {kindLabel(k)}
+                  <KindTag kind={k} />
                 </label>
               ))}
             </fieldset>
@@ -161,11 +180,11 @@ export function SensitiveReview({ projectId, versionId, versionNumber, onBack, o
                       <Checkbox aria-label={`Replace ${f.value}`} disabled={offKinds.has(f.kind)} checked={!offKinds.has(f.kind) && !offKeys.has(f.key)}
                         onCheckedChange={(v) => setOffKeys(toggled(offKeys, f.key, v === true))} />
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">{kindLabel(f.kind, 1)}</TableCell>
-                    <TableCell className="break-all">{f.value}</TableCell>
-                    <TableCell className="whitespace-nowrap">{f.placeholder}</TableCell>
-                    <TableCell>{f.count}</TableCell>
-                    <TableCell className="whitespace-pre-wrap break-words">{f.examples[0] ?? ""}</TableCell>
+                    <TableCell className={`whitespace-nowrap ${enabled(f) ? "" : "opacity-50"}`}><KindTag kind={f.kind} n={1} /></TableCell>
+                    <TableCell className={`break-all ${enabled(f) ? "" : "opacity-50"}`}>{f.value}</TableCell>
+                    <TableCell className={`whitespace-nowrap ${enabled(f) ? "" : "opacity-50"}`}>{f.placeholder}</TableCell>
+                    <TableCell className={enabled(f) ? "" : "opacity-50"}>{f.count}</TableCell>
+                    <TableCell className={`whitespace-pre-wrap break-words ${enabled(f) ? "" : "opacity-50"}`}>{f.examples[0] ?? ""}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -201,13 +220,20 @@ export function SensitiveReview({ projectId, versionId, versionNumber, onBack, o
                   <span className="font-medium">{c.case_key}</span>
                   {changedFields(c).map((f) => (
                     <div key={f.field} className="grid gap-1 md:grid-cols-2">
-                      <div><span className="text-xs text-muted-foreground">Before, {f.field}</span><p className="whitespace-pre-wrap break-words">{f.before}</p></div>
-                      <div><span className="text-xs text-muted-foreground">After, {f.field}</span><p className="whitespace-pre-wrap break-words">{f.after}</p></div>
+                      <div><span className="text-xs text-muted-foreground">Before, {f.field}</span><p className="ba-before whitespace-pre-wrap break-words"><Marked parts={splitMarks(f.before, values)} /></p></div>
+                      <div><span className="text-xs text-muted-foreground">After, {f.field}</span><p className="ba-after whitespace-pre-wrap break-words"><Marked parts={splitMarks(f.after, placeholders)} /></p></div>
                     </div>
                   ))}
                 </li>
               ))}
             </ul>
+            <p className="text-xs text-muted-foreground">Only surnames after a name in your list are suggested.</p>
+            {missed.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <p>Possibly missed: {missed.join(", ")}.</p>
+                <Button size="sm" variant="outline" disabled={busy} onClick={addMissed}>Add to people and check again</Button>
+              </div>
+            )}
             <p className="text-xs text-muted-foreground">Showing {preview.length} of {result.changed_cases} changed cases.</p>
             {!shownAll && <div><Button variant="outline" disabled={busy} onClick={() => void showMore()}>Show more</Button></div>}
           </CardContent>
