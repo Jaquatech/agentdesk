@@ -1,4 +1,5 @@
 import type { Provider } from "../../api.ts";
+import type { RunReport } from "./report.ts";
 
 /** Pure helpers for the Models tab. */
 
@@ -33,6 +34,21 @@ export function suggestModelIds(providerKind: string | undefined, prices: { mode
 /** Yes, No or Unknown for a capability the provider may not report. */
 export function capabilityLabel(v: boolean | null | undefined): "Yes" | "No" | "Unknown" {
   return v === true ? "Yes" : v === false ? "No" : "Unknown";
+}
+
+/** Key of a model in `latestPassRates`. */
+export const passKey = (providerName: string, model: string) => `${providerName}\u0000${model}`;
+
+/** The pass rate (0 to 1) of each model in the newest judged run that included it; models never judged are left out. */
+export function latestPassRates(reports: RunReport[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of [...reports].sort((a, b) => b.run.id - a.run.id)) {
+    for (const m of r.models) {
+      const key = passKey(m.provider_name, m.model);
+      if (m.pass_rate !== null && m.judged > 0 && !(key in out)) out[key] = m.pass_rate;
+    }
+  }
+  return out;
 }
 
 const usd = (n: number | null) => `$${(n ?? 0).toFixed(2)}`;

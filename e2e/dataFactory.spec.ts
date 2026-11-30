@@ -85,6 +85,17 @@ test("data rules: Input and Output are tall and Disable sits on the rule's name 
   expect(Math.abs((b!.y + b!.height / 2) - (heading!.y + heading!.height / 2))).toBeLessThan(heading!.height);
 });
 
+test("models: the open model shows its pass rate here and says where it comes from", async ({ page }) => {
+  await signIn(page);
+  const main = page.getByRole("main");
+  await page.goto("/#/data-factory/1?tab=models");
+  const list = main.getByRole("navigation", { name: "Models" });
+  await list.getByRole("button").nth(1).click();
+  await expect(main.getByText("Pass rate here", { exact: true })).toBeVisible();
+  await expect(main.getByText("Pass rates come from judged runs in this project, not from a public benchmark.")).toBeVisible();
+  await expect(list.getByText(/^pass (\d+%|—)$/).first()).toBeVisible();
+});
+
 test("the step links change the address and the current step", async ({ page }) => {
   await signIn(page);
   await page.goto("/#/data-factory/1?tab=datasets");

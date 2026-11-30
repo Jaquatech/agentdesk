@@ -10,6 +10,7 @@
 
 ### Changed
 
+- Data factory: the Models step shows how each model did on this project's own judged runs ("pass 84%" in the list, "Pass rate here" in the model), the Judge button says what judging will cost ("Judge run 3 · about $0.04"), a judge from the same family as a tested model gets a warning above the button, and the report has a quality-against-cost chart (inline SVG with a text table for screen readers) when two or more models were judged.
 - Project wiki and Documents share one three-column layout: page list, the page (with its section and update time) and a context column (links to the sprint or task, pages that link here, who may change a General guide). The wiki header shows the page count, the last update and about how many tokens the index agents get weighs (`GET /api/projects/:id/wiki-index`).
 - Spend & limits opens with the last 7 days against the daily limit and a Limits box (today and the active sprint, with where the sprint lands at this pace). By model is now a table with a "Used for" column and each model's share of the cost.
 - Project chat: the planner's proposal is a numbered plan card (title, paths, who builds it, status) with a **Start N tasks** button, each message has a header with avatar, name, role and time, and a side column (under the chat on narrow screens) shows the project, base branch, remote, team and last call size, plus links to the project's wiki pages. "Run plan" is now "Start N tasks".

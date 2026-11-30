@@ -2,6 +2,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { caseLabel } from "./caseLabel.ts";
 import { localTime } from "./localTime.ts";
+import { QualityCostChart } from "./QualityCostChart.tsx";
 import { percent, problems, seconds, type ReportCase, type RunReport } from "./report.ts";
 
 const LIMIT = 100;
@@ -44,6 +45,7 @@ export function ReportView({ report, all }: { report: RunReport; all: boolean })
   const p = problems(report.cases);
   return (
     <div className="flex min-w-0 flex-col gap-4">
+      <QualityCostChart report={report} />
       <Card className="min-w-0 shrink-0">
         <CardHeader>
           <CardTitle><h2>{run.name || `Run ${run.id}`}</h2></CardTitle>

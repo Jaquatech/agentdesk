@@ -10,7 +10,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { Field } from "../../components/ui.tsx";
 import { Choice, NoFillInput } from "../../components/inputs.tsx";
-import { capabilityLabel, priceLine, usableProviders, type PriceStatus } from "./models.ts";
+import { hasEnded } from "./judge.ts";
+import { capabilityLabel, latestPassRates, passKey, priceLine, usableProviders, type PriceStatus } from "./models.ts";
+import { percent, type ReportResponse } from "./report.ts";
 
 type ModelRow = {
   id: number; provider_id: number; provider_name: string; provider_kind: string; model: string;
@@ -30,6 +32,8 @@ export function ModelsPanel({ projectId }: { projectId: number }) {
   const rows = list.data ?? [];
   const open = rows.find((m) => m.id === openId) ?? null;
   const showAdd = adding;
+  const rates = usePassRates(projectId);
+  const rateOf = (m: ModelRow) => passKey(m.provider_name, m.model) in rates ? percent(rates[passKey(m.provider_name, m.model)]) : "—";
 
   return (
     <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[minmax(16rem,25%)_minmax(0,1fr)] lg:grid-rows-1">
@@ -48,6 +52,7 @@ export function ModelsPanel({ projectId }: { projectId: number }) {
                     {m.for_test === 1 && <Badge variant="secondary">test</Badge>}
                     {m.for_judge === 1 && <Badge variant="secondary">judge</Badge>}
                   </span>
+                  <span className="text-xs text-muted-foreground">pass {rateOf(m)}</span>
                 </button>
               </li>
             ))}
@@ -66,7 +71,7 @@ export function ModelsPanel({ projectId }: { projectId: number }) {
           <AddModel projectId={projectId} onAdded={(id) => { setAdding(false); setOpenId(id); list.reload(); }} />
         )}
         {!showAdd && open && (
-          <ModelView key={open.id} model={open} onChanged={list.reload} onRemoved={() => { setOpenId(null); list.reload(); }} />
+          <ModelView key={open.id} model={open} passRate={rateOf(open)} onChanged={list.reload} onRemoved={() => { setOpenId(null); list.reload(); }} />
         )}
       </div>
     </div>
@@ -130,7 +135,23 @@ function AddModel({ projectId, onAdded }: { projectId: number; onAdded: (id: num
   );
 }
 
-function ModelView({ model: m, onChanged, onRemoved }: { model: ModelRow; onChanged: () => void; onRemoved: () => void }) {
+/** Pass rate of each model in its newest judged run of this project, from the same report data the Report step shows. */
+function usePassRates(projectId: number): Record<string, number> {
+  const runs = useLoad<{ id: number; status: string }[]>(`/api/projects/${projectId}/runs`);
+  const [rates, setRates] = useState<Record<string, number>>({});
+  const endedKey = (runs.data ?? []).filter((r) => hasEnded(r.status)).map((r) => r.id).join(",");
+  useEffect(() => {
+    let live = true;
+    const ids = endedKey === "" ? [] : endedKey.split(",").map(Number);
+    Promise.all(ids.map((id) => get<ReportResponse>(`/api/eval-runs/${id}/report?all=0`)))
+      .then((all) => { if (live) setRates(latestPassRates(all.map((d) => d.report))); })
+      .catch(() => { if (live) setRates({}); });
+    return () => { live = false; };
+  }, [endedKey]);
+  return rates;
+}
+
+function ModelView({ model: m, passRate, onChanged, onRemoved }: { model: ModelRow; passRate: string; onChanged: () => void; onRemoved: () => void }) {
   const [forTest, setForTest] = useState(m.for_test === 1);
   const [forJudge, setForJudge] = useState(m.for_judge === 1);
   const [note, setNote] = useState(m.note);
@@ -175,7 +196,9 @@ function ModelView({ model: m, onChanged, onRemoved }: { model: ModelRow; onChan
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
             <dt className="text-muted-foreground">Provider</dt><dd>{m.provider_name}</dd>
             <dt className="text-muted-foreground">Family</dt><dd>{m.family}</dd>
+            <dt className="text-muted-foreground">Pass rate here</dt><dd>{passRate}</dd>
           </dl>
+          <p className="text-xs text-muted-foreground">Pass rates come from judged runs in this project, not from a public benchmark.</p>
           <div className="flex flex-col gap-2">
             <label className="flex items-center gap-2 text-sm"><Checkbox checked={forTest} onCheckedChange={(v) => { setForTest(v === true); setSaved(false); }} /> Test with this model</label>
             <label className="flex items-center gap-2 text-sm"><Checkbox checked={forJudge} onCheckedChange={(v) => { setForJudge(v === true); setSaved(false); }} /> Judge with this model</label>

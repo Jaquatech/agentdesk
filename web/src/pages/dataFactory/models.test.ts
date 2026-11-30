@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { capabilityLabel, priceLine, suggestModelIds, usableProviders, type PriceFields } from "./models.ts";
+import type { RunReport } from "./report.ts";
+import { capabilityLabel, latestPassRates, passKey, priceLine, suggestModelIds, usableProviders, type PriceFields } from "./models.ts";
 import type { Provider } from "../../api.ts";
 
 const prov = (id: number, kind: string) => ({ id, kind, name: kind }) as unknown as Provider;
@@ -39,6 +40,21 @@ describe("priceLine", () => {
   it("handles free and missing", () => {
     expect(priceLine({ ...base, price_status: "free", price_in: null, price_out: null })).toBe("Free");
     expect(priceLine({ ...base, price_status: "missing", price_in: null, price_out: null })).toBe("No price set");
+  });
+});
+
+describe("latestPassRates", () => {
+  const rep = (id: number, models: { model: string; pass_rate: number | null; judged: number }[]) =>
+    ({ run: { id }, models: models.map((m) => ({ provider_name: "P", ...m })) }) as unknown as RunReport;
+  it("takes the newest judged run of each model and ignores unjudged runs", () => {
+    const r = latestPassRates([
+      rep(1, [{ model: "a", pass_rate: 0.5, judged: 4 }, { model: "b", pass_rate: 0.9, judged: 4 }]),
+      rep(3, [{ model: "a", pass_rate: 0.8, judged: 4 }]),
+      rep(4, [{ model: "a", pass_rate: null, judged: 0 }, { model: "c", pass_rate: null, judged: 0 }]),
+    ]);
+    expect(r[passKey("P", "a")]).toBe(0.8);
+    expect(r[passKey("P", "b")]).toBe(0.9);
+    expect(passKey("P", "c") in r).toBe(false);
   });
 });
 
