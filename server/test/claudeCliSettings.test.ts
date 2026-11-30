@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ClaudeCliEngine, cliAllowedTools } from "../src/engines/claudeCli.ts";
+import { ClaudeCliEngine, cliAllowedTools, ownCommandRules } from "../src/engines/claudeCli.ts";
 import { DEFAULT_WORKER_TOOLS, type EngineRequest } from "../src/engines/types.ts";
 
 let base: string;
@@ -44,8 +44,9 @@ function folder(name: string) {
   return dir;
 }
 
-async function run(cwd: string, mode: "read" | "write" = "write") {
+async function run(cwd: string, mode: "read" | "write" = "write", extra: Partial<EngineRequest> = {}) {
   const req = {
+    ...extra,
     agent: { allowed_tools: "[]", max_turns: 5, timeout_min: 1 },
     provider: { model: "sonnet" },
     cwd, system: "SYSTEM TEXT", prompt: "TASK PROMPT", mode,
@@ -72,6 +73,21 @@ describe("what Claude Code gets pre-approved", () => {
   it("keeps the user's own narrower rules", () => {
     expect(cliAllowedTools("write", ["Read(*)", " Edit ", "Read(~/notes/**)", "Bash(git:*)", "Bash(git diff --stat)", "Bash(git show *)", "Bash(ls)"]))
       .toEqual(["Read(~/notes/**)", "Bash(git:*)", "Bash(git diff --stat)"]);
+  });
+
+  it("gives only plain single verify commands an exact rule", () => {
+    expect(ownCommandRules([" npm run lint ", "npx tsc --noEmit -p server"]))
+      .toEqual(["Bash(npm run lint)", "Bash(npx tsc --noEmit -p server)"]);
+    // A `*` would be a wildcard, and these others could split the list or the command.
+    expect(ownCommandRules(["eslint src/*.ts", "a, b", "x && y", "x; y", `node -e "1"`, "echo %PATH%", "f(1)", ""])).toEqual([]);
+  });
+
+  it("pre-approves verify commands in write mode only", async () => {
+    const ownCommands = { commands: ["make check"], shell: "auto" as const };
+    const writing = await run(folder("own-write"), "write", { ownCommands });
+    expect(writing.args[writing.args.indexOf("--allowedTools") + 1]).toContain("Bash(make check)");
+    const reading = await run(folder("own-read"), "read", { ownCommands });
+    expect(reading.args).not.toContain("--allowedTools");
   });
 
   it("read mode: args does not contain --allowedTools", async () => {

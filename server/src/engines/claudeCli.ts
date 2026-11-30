@@ -26,6 +26,15 @@ export function cliAllowedTools(mode: "read" | "write", rules: string[]): string
   });
 }
 
+/**
+ * Exact `Bash(...)` rules for the project's verify commands. In a rule `*` is a wildcard, the list is split on commas and
+ * spaces, chains are matched part by part, and on Windows the list passes through cmd.exe, so only plain single commands
+ * get a rule. Any other verify command stays unapproved here.
+ */
+export function ownCommandRules(commands: string[]): string[] {
+  return commands.map((c) => c.trim()).filter((c) => /^[A-Za-z0-9 ._/\\:=@+-]+$/.test(c)).map((c) => `Bash(${c})`);
+}
+
 /** The "# Attached by the user" block. The CLI reads files itself, so sent files are paths and skipped files are named with the reason. */
 export function claudeAttachmentPrompt(att: PromptAttachments | undefined): string {
   if (!att || (!att.paths.length && !att.skipped.length && !att.texts.length && !att.images.length)) return "";
@@ -84,7 +93,7 @@ export class ClaudeCliEngine implements Engine {
       ? JSON.parse(req.agent.allowed_tools)
       : DEFAULT_WORKER_TOOLS;
     parseAllowedTools(rules); // validates the list shape
-    const allowed = cliAllowedTools(req.mode, rules);
+    const allowed = cliAllowedTools(req.mode, [...rules, ...ownCommandRules(req.ownCommands?.commands ?? [])]);
 
     // The CLI runs with `--setting-sources user`, so it does not read the project's CLAUDE.md; pass it as text.
     let prompt = `${req.system}${projectNotes(req.cwd)}\n\n${req.prompt}`;

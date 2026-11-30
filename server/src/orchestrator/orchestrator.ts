@@ -214,6 +214,8 @@ export class Orchestrator {
     mode: "read" | "write"; output?: EngineRequest["output"]; signal?: AbortSignal; idleState?: AgentState; projectId?: number;
     sprintId?: number; itemId?: number;
     attachments?: EngineRequest["attachments"];
+    /** Verify commands a developer may run without asking. */
+    ownCommands?: EngineRequest["ownCommands"];
     /** index: wiki titles only. job: also overview, architecture and setup. none: a cheap call with no wiki text. Claude CLI always gets the index plus Overview. */
     wiki?: "index" | "job" | "none";
   }): Promise<EngineResult> {
@@ -248,7 +250,7 @@ export class Orchestrator {
     try {
       const result = await engineFor(provider).run({
         agent: o.agent, provider, cwd: o.cwd, system, prompt, mode: o.mode, output, signal: o.signal,
-        attachments: o.attachments,
+        attachments: o.attachments, ownCommands: o.ownCommands,
         onActivity: (state, detail) => this.activity(o.agent.id, o.kind === "review" && state === "thinking" ? "reviewing" : state, detail, o.taskId, o.chatId),
         onLog: (line) => { lines.push(line); if (o.taskId) this.log(o.taskId, `[${o.agent.name}] ${line}`); },
         onStep: (entry) => this.step(runId, o.taskId, entry),
@@ -682,7 +684,9 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         say(round === 0 ? `${worker.name} started **${t.title}**` : `${worker.name} works on review round ${round + 1} of **${t.title}**`, worker.id);
 
         const prompt = buildWorkerPrompt({ title: t.title, spec: t.spec, branch, round, feedback, paths, verify, afterBuild, envForChecks: !!project.checks_env_file });
-        const built = await this.callAgent({ agent: worker, kind: "build", chatId: t.chat_id, taskId, round, cwd: wt, prompt, mode: "write", signal, wiki: "job" });
+        // With an env file for checks the developer is told not to run them, so they are not pre-approved.
+        const ownCommands = project.checks_env_file ? undefined : { commands: verify, shell };
+        const built = await this.callAgent({ agent: worker, kind: "build", chatId: t.chat_id, taskId, round, cwd: wt, prompt, mode: "write", signal, wiki: "job", ownCommands });
         if (signal.aborted) return;
         if (!built.ok) throw new Error(`${worker.name} did not finish: ${built.error ?? "unknown error"}`);
         this.updateTask(taskId, { summary: built.summary });

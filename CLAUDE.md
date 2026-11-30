@@ -28,7 +28,7 @@ Node >= 22.13 (uses the built-in `node:sqlite`). The UI is shadcn/ui on Tailwind
 | Routes (settings, secrets, providers, agents, projects, chats, tasks, approvals, events) | `server/src/routes.ts` |
 | Schema: append-only `MIGRATIONS` array | `server/src/db.ts` |
 | Planner, task pipeline (worktree, build, commit, checks, review rounds, PR, merge), approvals | `server/src/orchestrator/orchestrator.ts`, `git.ts`, `prompts.ts`, `shell.ts` |
-| Engines: Claude CLI, built-in API loop, demo | `server/src/engines/` (Claude CLI runs with `--setting-sources user --strict-mcp-config`, never `--bare`; pre-approved rules go through `cliAllowedTools`: never a bare file tool or a plain git read prefix; `projectNotes.ts` passes the project's `CLAUDE.md` as text, 20 000 characters at most) |
+| Engines: Claude CLI, built-in API loop, demo | `server/src/engines/` (Claude CLI runs with `--setting-sources user --strict-mcp-config`, never `--bare`; pre-approved rules go through `cliAllowedTools`: never a bare file tool or a plain git read prefix; `ownCommands`: the build call may run the exact verify lines, in the project's shell, never a prefix, none with an env file for checks; `ownCommandRules` gives the CLI a rule only for plain single commands; `projectNotes.ts` passes the project's `CLAUDE.md` as text, 20 000 characters at most) |
 | Providers (Anthropic, OpenAI-compatible, Ollama, Claude CLI), capabilities | `server/src/providers/` |
 | Teams: who plans, builds, reviews (`pickAgent`, `teamAgents`, architect and security slots) | `server/src/teams.ts` |
 | Agent gallery: ready-made agent templates | `server/src/gallery.ts` |

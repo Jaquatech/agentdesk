@@ -34,7 +34,7 @@ export class ApiLoopEngine implements Engine {
 
 # Tools
 You work inside one folder; paths are relative to it. Use list_files, read_file and search to look around${write ? ", write_file and edit_file to change files" : ""}${attached.length ? ", and read_attachment to read a file the user attached in this chat (its name and a part number, never a path)" : ""}${req.writeWiki ? ", read_wiki and search_wiki to look up a wiki page (this project or a General page), and write_wiki to update this project's wiki (overview, architecture, roadmap, setup, decisions, releases; never a General page). Update Overview, Architecture, Road map and Setup when your work changes them" : wiki.length ? ", and read_wiki and search_wiki to look up a General wiki page" : ""}.
-run_command accepts only commands that start with: ${commandPrefixes.join(", ") || "(none)"}. No pipes or redirects.
+run_command accepts only commands that start with: ${commandPrefixes.join(", ") || "(none)"}. No pipes or redirects.${write && req.ownCommands?.commands.length ? " The task's verify commands also run, written exactly as there." : ""}
 When you are done, call ${finalTool.name} exactly once. Do not ask questions; take the most reasonable reading and say so.`;
 
     const att = req.attachments;
@@ -122,7 +122,7 @@ When you are done, call ${finalTool.name} exactly once. Do not ask questions; ta
             return done(true, summary, call.input);
           }
           const outcome = await runTool(call.name, call.input, {
-            cwd: req.cwd, canWrite: write, commandPrefixes, signal: req.signal,
+            cwd: req.cwd, canWrite: write, commandPrefixes, ownCommands: req.ownCommands, signal: req.signal,
             writeWiki: req.writeWiki, readWiki: req.readWiki, searchWiki: req.searchWiki, readAttachment: req.readAttachment,
             // Only developers may ask; planners and reviewers stay read-only (their list is fixed).
             ask: req.askApproval && write ? async (command) => {
