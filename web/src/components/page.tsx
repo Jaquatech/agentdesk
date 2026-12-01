@@ -24,6 +24,7 @@ export function Page({ title, purpose, facts, actions, children, width = "narrow
           bleed ? "h-full min-h-0" : "p-6",
           !bleed && width === "narrow" && "mx-auto w-full max-w-4xl",
           !bleed && width === "wide" && "mx-auto w-full max-w-6xl",
+          !bleed && width === "full" && "min-h-full",
         )}>
           {children}
         </div>

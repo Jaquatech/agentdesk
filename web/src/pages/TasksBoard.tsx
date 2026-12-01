@@ -29,10 +29,12 @@ export function TasksBoard({ group, task }: { group?: string; task?: number }) {
   return (
     <Page title="Running tasks" purpose="Every task is one branch: a developer builds it, your checks run, a reviewer approves it, then you merge. Cards move by themselves." width="full">
       <Board tasks={tasks} agents={agents} onOpen={setOpen} onChanged={load} />
-      <section aria-labelledby="task-history" className="flex flex-col gap-2">
+      <section aria-labelledby="task-history" className="flex min-h-[34rem] flex-1 flex-col gap-2">
         <h2 id="task-history" className="text-sm font-medium">History</h2>
-        <div className="h-[32rem] overflow-hidden rounded-lg border">
+        <div className="relative min-h-[32rem] flex-1 overflow-hidden rounded-lg border">
+          <div className="absolute inset-0">
           <TaskPanel agents={agents} groups={[...HISTORY]} initialGroup={group} />
+          </div>
         </div>
       </section>
       <Sheet open={current !== undefined} onOpenChange={(o) => { if (!o) setOpen(null); }}>
