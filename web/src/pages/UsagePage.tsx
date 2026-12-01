@@ -51,7 +51,10 @@ export function UsagePage() {
   const [group, setGroup] = useState("all");
   const [usage, setUsage] = useState<Usage | null>(null);
   const [openDay, setOpenDay] = useState<string | null>(null);
-  const groupQuery = group === "all" ? "" : `&group=${group}`;
+  const [project, setProject] = useState("all");
+  const projects = useLoad<{ id: number; name: string }[]>("/api/projects");
+  const projectOptions = [{ value: "all", label: "All projects" }, ...(projects.data ?? []).map((p) => ({ value: String(p.id), label: p.name }))];
+  const groupQuery = `${group === "all" ? "" : `&group=${group}`}${project === "all" ? "" : `&project=${project}`}`;
   const load = useCallback(() => get<Usage>(`/api/usage?days=${days}${groupQuery}`).then(setUsage), [days, groupQuery]);
   useEffect(() => { load(); }, [load]);
 
@@ -60,6 +63,7 @@ export function UsagePage() {
   return (
     <Page title="Spend & limits" purpose="What your team costs, per day, per sprint and per model. Limits stop new model calls before they are crossed." width="wide" actions={
       <>
+        <Choice label="Project" size="sm" className="w-48" value={project} onValueChange={(v) => { setProject(v); setOpenDay(null); }} options={projectOptions} />
         <Choice label="Kind of work" size="sm" className="w-48" value={group} onValueChange={(v) => { setGroup(v); setOpenDay(null); }} options={GROUPS} />
         <Tabs value={String(days)} onValueChange={(v) => { setDays(Number(v)); setOpenDay(null); }}>
           <TabsList>
@@ -103,7 +107,7 @@ export function UsagePage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {usage && usage.daily.length === 0 && <TableRow><TableCell colSpan={6} className="text-muted-foreground">{group === "all" ? "No agent calls in this period." : "No calls of this kind in this period."}</TableCell></TableRow>}
+              {usage && usage.daily.length === 0 && <TableRow><TableCell colSpan={6} className="text-muted-foreground">{emptyLog(group !== "all", project !== "all")}</TableCell></TableRow>}
               {usage && [...usage.daily].reverse().map((d) => (
                 <Fragment key={d.day}>
                   <TableRow className={cn("cursor-pointer", openDay === d.day && "bg-accent")} onClick={() => setOpenDay(openDay === d.day ? null : d.day)}>
@@ -126,6 +130,12 @@ export function UsagePage() {
       <PriceTable onChanged={load} />
     </Page>
   );
+}
+
+function emptyLog(kind: boolean, project: boolean) {
+  if (kind && project) return "No calls for this selection in this period.";
+  if (project) return "No calls for this project in this period.";
+  return kind ? "No calls of this kind in this period." : "No agent calls in this period.";
 }
 
 function Tile({ label, value, sub, warn }: { label: string; value: string; sub: string; warn?: boolean }) {
@@ -227,7 +237,7 @@ function WeekChart() {
     <Card>
       <CardHeader>
         <CardTitle>Last 7 days</CardTitle>
-        <p className="text-xs text-muted-foreground">USD per day, all kinds of work{limit ? " · dashed line is the daily limit" : ""}</p>
+        <p className="text-xs text-muted-foreground">USD per day, all projects and kinds of work{limit ? " · dashed line is the daily limit" : ""}</p>
       </CardHeader>
       <CardContent>
         <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" role="img"
@@ -309,6 +319,7 @@ function LimitsCard() {
         {b?.sprint && info && <Meter label={`Sprint ${info.number}`} bar={b.sprint} />}
         {b && !b.sprint && <p className="text-sm text-muted-foreground">No active sprint.</p>}
         {landing !== null && info && <p className="text-sm">At this pace Sprint {info.number} lands at about {fmtUsd(landing)}.</p>}
+        <p className="text-xs text-muted-foreground">Limits count all projects.</p>
         <a href="#/settings" className="text-xs">Change limits in Settings</a>
       </CardContent>
     </Card>
