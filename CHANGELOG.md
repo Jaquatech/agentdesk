@@ -4,6 +4,7 @@
 
 ### Added
 
+- A "Latest status" box on a running task (under Stop / Open chat / Export): what the pipeline is doing and for how long, the agent, "Build, attempt 2" and its start time, its latest message, the last tool, and how long ago it last did something; durations refresh every 10 seconds. After 10 seconds with nothing running behind a building task it says to press Stop, then Retry. Cost and Tokens include the running build so far. Activity shows each run's start time, "attempt N" names, "running for ..." and the clock time of every message and tool step, and a new run appears open at once.
 - Server data for a running task's status: `GET /api/tasks/:id` returns `phase` (what the pipeline is doing now, kept in memory) and `live` (tokens and cost of the steps so far), and the live events `run` and `phase` are published. The task export of a running task now has its steps so far, each with its time, the start time of every run, and "attempt N" when a round has several runs of one kind.
 
 ### Fixed
