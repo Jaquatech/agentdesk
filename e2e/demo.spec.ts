@@ -54,7 +54,7 @@ test("the Scrum page shows the backlog, the active sprint and the release", asyn
 test("settings shows the chat history window", async ({ page }) => {
   await signIn(page);
   await page.goto("/#/settings");
-  await expect(page.getByLabel("Messages sent from a chat")).toHaveValue("16");
+  await expect(page.getByLabel("Messages sent from a chat")).toHaveValue("10");
   await expect(page.getByText(/costs fewer tokens/)).toBeVisible();
   const summary = page.getByLabel("Agent for chat summaries");
   await expect(summary).toBeVisible();

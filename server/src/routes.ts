@@ -261,6 +261,12 @@ export function registerRoutes(app: FastifyInstance, db: DB, vault: Vault, orch:
     if (b.data_factory !== undefined) db.prepare("UPDATE projects SET data_factory = ? WHERE id = ?").run(b.data_factory === 1 ? 1 : 0, projectId);
     // Only 0 turns the project wiki off for agents; any other value (including 7) is on.
     if (b.project_wiki !== undefined) db.prepare("UPDATE projects SET project_wiki = ? WHERE id = ?").run(b.project_wiki === 0 || b.project_wiki === "0" ? 0 : 1, projectId);
+    // Messages sent from a chat of this project: empty or 0 = the Settings value, else clamped to 6-40.
+    if (b.chat_history_messages !== undefined) {
+      const raw = String(b.chat_history_messages ?? "").trim();
+      const n = Math.round(Number(raw));
+      db.prepare("UPDATE projects SET chat_history_messages = ? WHERE id = ?").run(!raw || !Number.isFinite(n) || n <= 0 ? 0 : historyWindow(n), projectId);
+    }
   };
   app.post("/api/projects", async (req, reply) => {
     const f = projectFields(req.body as Body);
@@ -438,6 +444,8 @@ export function registerRoutes(app: FastifyInstance, db: DB, vault: Vault, orch:
     return { ok: true };
   });
   app.delete("/api/chats/:id", async (req) => {
+    // A summary belongs to its chat; deliberate notes stay.
+    db.prepare("DELETE FROM project_journal WHERE chat_id = ? AND kind = 'rollup'").run(id((req.params as Body).id));
     db.prepare("DELETE FROM chats WHERE id = ?").run(id((req.params as Body).id));
     deleteChatFiles(dataDir, id((req.params as Body).id));
     return { ok: true };

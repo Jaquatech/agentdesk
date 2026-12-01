@@ -127,7 +127,7 @@ export class Scrum {
       const project = this.project(chat.project_id);
       await ensureProjectCheckout(project);
       const history = await this.orch.prepareHistory(chatId, pm);
-      const journal = formatJournal(journalLines(this.db, project.id));
+      const journal = formatJournal(journalLines(this.db, project.id, chatId));
       // The latest message's files go to the model, the same way as a plain chat. Earlier ones are only named.
       const latestUser = [...history].reverse().find((m) => m.role === "user");
       const attachments = await this.orch.promptAttachments(chatId, pm, history);
@@ -171,7 +171,12 @@ Answer briefly. Use the business owner's words.`;
       }
       const created = this.addItems(project.id, rawItems, chatId);
       for (const i of created) made.push(`item **${i.title}**`);
-      this.orch.postMessage(chatId, "assistant", String(out.reply ?? "").trim() || (made.length ? "Done." : "Noted."), pm.id);
+      const notes = (Array.isArray((out as { journal?: unknown }).journal) ? (out as { journal: unknown[] }).journal : [])
+        .map((n) => String(n).trim().slice(0, 400)).filter(Boolean).slice(0, 3);
+      for (const n of notes) {
+        this.db.prepare("INSERT INTO project_journal (project_id, chat_id, agent_id, text) VALUES (?, ?, ?, ?)").run(project.id, chatId, pm.id, n);
+      }
+      this.orch.postMessage(chatId, "assistant", String(out.reply ?? "").trim() || (made.length ? "Done." : "Noted."), pm.id, notes.length ? { journal: notes } : undefined);
       if (made.length) this.orch.postMessage(chatId, "event", `Created ${made.join(", ")}.${created.length ? " The architect and a developer refine the new items next." : ""}`);
     } catch (err) {
       this.orch.postMessage(chatId, "event", `Product manager could not answer: ${(err as Error).message}`);

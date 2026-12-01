@@ -70,6 +70,8 @@ function ProjectForm({ p, teams, agents, onClose, onSaved }: { p: Partial<Projec
   const check = f.path ? checkResult : null;
   const [error, setError] = useState("");
   const set = (k: string, v: unknown) => setF((x) => ({ ...x, [k]: v }));
+  const [settingsWindow, setSettingsWindow] = useState("10");
+  useEffect(() => { get<Record<string, string>>("/api/settings").then((s) => setSettingsWindow(s.chat_history_messages || "10")).catch(() => {}); }, []);
   const [drafting, setDrafting] = useState(false);
   const draftNotes = async () => {
     if (f.context?.trim() && !confirm("Replace the current notes with an AI draft?")) return;
@@ -147,6 +149,10 @@ function ProjectForm({ p, teams, agents, onClose, onSaved }: { p: Partial<Projec
           <Switch checked={f.project_wiki !== 0} onCheckedChange={(v) => set("project_wiki", v ? 1 : 0)} />
         </Field>
       </div>
+      <Field label="Messages sent from a chat" hint={`The newest messages of a chat that go with each planner or product-manager reply (6–40). Empty: ${settingsWindow}, the value under Settings. Older messages are kept as a short summary.`}>
+        <NoFillInput type="number" min={6} max={40} value={f.chat_history_messages ? String(f.chat_history_messages) : ""} placeholder={settingsWindow}
+          onChange={(e) => set("chat_history_messages", e.target.value)} />
+      </Field>
       {f.source !== "local" && (
         <Field label="Repository URL" hint={f.source === "github" ? "Pull requests are opened with the GitHub CLI (gh) when it is installed and signed in." : "Pull requests are opened with the Azure CLI (az repos) when it is installed and signed in."}>
           <NoFillInput className="font-mono" value={f.repo_url ?? ""} onChange={(e) => set("repo_url", e.target.value)}
@@ -270,7 +276,7 @@ function Journal({ projectId }: { projectId: number }) {
   const add = async () => { if (!text.trim()) return; await post(`/api/projects/${projectId}/journal`, { text }); setText(""); load(); };
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-baseline gap-2"><b>Project journal</b><span className="text-xs text-muted-foreground">Notes the planner keeps for every later chat ({rows.length}). The newest 40 are read each time.</span></div>
+      <div className="flex items-baseline gap-2"><b>Project journal</b><span className="text-xs text-muted-foreground">Notes the planner keeps for every later chat ({rows.length}). The newest 40 notes are read each time, plus the running summary of the chat and of up to 3 others (the rows that say "Earlier in this chat").</span></div>
       <Card className="max-h-56 gap-0 overflow-auto py-0">
         {rows.length === 0 && <div className="px-3 py-2 text-sm text-muted-foreground">Empty. The planner adds a note when something should carry over to the next chat.</div>}
         {rows.map((r) => (

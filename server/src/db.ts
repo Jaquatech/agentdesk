@@ -598,6 +598,10 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE projects ADD COLUMN after_build TEXT NOT NULL DEFAULT '[]';
   `,
+  // Messages of one chat sent with each planner call, per project. 0 = use the Settings value.
+  `
+  ALTER TABLE projects ADD COLUMN chat_history_messages INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function openDb(file: string): DB {
@@ -645,8 +649,8 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   budget_day_usd: "10",
   budget_sprint_usd: "20",
   // Messages of one chat sent with each planner or product-manager call. Allowed range is 6–40.
-  chat_history_messages: "16",
-  // Agent that writes the three-line summary when a chat grows past the window. Empty = the planner.
+  chat_history_messages: "10",
+  // Agent that writes the running summary of a chat once messages leave the window. Empty = the planner.
   rollup_agent_id: "",
   // Agent whose model should read scanned PDFs and photos. Empty = none. Reading is not built yet: only the choice is stored.
   scan_reader_agent_id: "",
@@ -657,9 +661,9 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
 /** Last messages of a chat that go into a planner call. Empty or nonsense falls back to the default; outside 6–40 is clamped. */
 export function historyWindow(value: unknown): number {
   const raw = String(value ?? "").trim();
-  if (!raw) return 16;
+  if (!raw) return 10;
   const n = Math.round(Number(raw));
-  if (!Number.isFinite(n)) return 16;
+  if (!Number.isFinite(n)) return 10;
   return Math.min(40, Math.max(6, n));
 }
 
