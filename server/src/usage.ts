@@ -26,18 +26,30 @@ function groupCondition(group: unknown): string {
   return typeof group === "string" && Object.hasOwn(KIND_GROUPS, group) ? ` AND ${KIND_GROUPS[group]}` : "";
 }
 
-function period(days: unknown, group?: unknown) {
-  const n = Math.max(0, Math.min(3650, Number(days) || 0));
-  const kind = groupCondition(group);
-  return n ? { where: `r.engine != 'shell'${kind} AND r.started_at >= datetime('now', ?)`, args: [`-${n} days`] } : { where: `r.engine != 'shell'${kind}`, args: [] as string[] };
+const PROJECT = "COALESCE(r.project_id, (SELECT c.project_id FROM chats c WHERE c.id = r.chat_id))";
+
+/** Only a positive integer filters by project; anything else is ignored. The number is always a bound parameter. */
+function projectId(project: unknown): number | null {
+  return typeof project === "string" && /^[1-9]\d{0,14}$/.test(project) ? Number(project) : null;
 }
 
-const PROJECT = "COALESCE(r.project_id, (SELECT c.project_id FROM chats c WHERE c.id = r.chat_id))";
+function projectCondition(id: number | null): string {
+  return id === null ? "" : ` AND ${PROJECT} = ?`;
+}
+
+function period(days: unknown, group?: unknown, project?: unknown) {
+  const n = Math.max(0, Math.min(3650, Number(days) || 0));
+  const id = projectId(project);
+  const args: (string | number)[] = [];
+  if (id !== null) args.push(id);
+  if (n) args.push(`-${n} days`);
+  return { where: `r.engine != 'shell'${groupCondition(group)}${projectCondition(id)}${n ? " AND r.started_at >= datetime('now', ?)" : ""}`, args };
+}
 
 export function registerUsage(app: FastifyInstance, db: DB) {
   app.get("/api/usage", async (req) => {
     const query = req.query as Record<string, string>;
-    const p = period(query.days ?? 30, query.group);
+    const p = period(query.days ?? 30, query.group, query.project);
     const q = (sql: string) => db.prepare(sql).all(...p.args);
     return {
       totals: db.prepare(`SELECT ${COST}, ${TOKENS} FROM runs r WHERE ${p.where}`).get(...p.args),
@@ -54,19 +66,21 @@ export function registerUsage(app: FastifyInstance, db: DB) {
 
   // Every call of one day (the daily log).
   app.get("/api/usage/runs", async (req) => {
-    const { day, group } = req.query as Record<string, string>;
+    const { day, group, project } = req.query as Record<string, string>;
+    const id = projectId(project);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day ?? "")) return [];
     return db.prepare(`SELECT r.id, r.started_at, r.kind, r.round, r.model, r.engine, r.status, r.turns, r.seconds,
         r.tokens_in, r.cache_read, r.cache_write, r.tokens_out, r.cost_usd,
         a.name AS agent, a.role, t.title AS task, c.title AS chat, p.name AS project
       FROM runs r LEFT JOIN agents a ON a.id = r.agent_id LEFT JOIN tasks t ON t.id = r.task_id
       LEFT JOIN chats c ON c.id = r.chat_id LEFT JOIN projects p ON p.id = ${PROJECT}
-      WHERE ${DAY} = ? AND r.engine != 'shell'${groupCondition(group)} ORDER BY r.started_at, r.id`).all(day);
+      WHERE ${DAY} = ? AND r.engine != 'shell'${groupCondition(group)}${projectCondition(id)}
+      ORDER BY r.started_at, r.id`).all(...(id === null ? [day] : [day, id]));
   });
 
   app.get("/api/usage/export.csv", async (req, reply) => {
     const query = req.query as Record<string, string>;
-    const p = period(query.days ?? 0, query.group);
+    const p = period(query.days ?? 0, query.group, query.project);
     const rows = db.prepare(`SELECT r.started_at, a.name AS agent, a.role, r.kind, r.model, r.engine, p.name AS project,
         t.title AS task, r.status, r.turns, r.seconds, r.tokens_in, r.cache_read, r.cache_write, r.tokens_out, r.cost_usd
       FROM runs r LEFT JOIN agents a ON a.id = r.agent_id LEFT JOIN tasks t ON t.id = r.task_id
