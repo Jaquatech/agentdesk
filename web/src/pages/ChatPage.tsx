@@ -23,7 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
-type ChatUsage = { tokens: number; last_prompt_tokens: number; last_prompt_chars: number };
+type ChatUsage = { tokens: number; last_prompt_tokens: number; last_prompt_chars: number; last_agent: string; last_kind: string; last_tokens: number; last_cost: number | null; last_status: string };
 type ChatData = { chat: Chat; planner_id: number | null; planning: boolean; messages: Message[]; tasks: Task[]; usage?: ChatUsage };
 
 /** Stored times are UTC without a zone marker. */

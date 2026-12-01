@@ -49,7 +49,7 @@ export function SettingsPage({ onChanged }: { onChanged: () => void }) {
               <Field label="Messages sent from a chat" hint="The newest this many messages go with each planner or product-manager reply (6–40); a project can set its own. A smaller window costs fewer tokens. Older messages are folded into a short running summary of the chat, about every half window. Anything that must last belongs in the wiki, the journal, or a note on an attachment.">
                 <Input type="number" min={6} max={40} value={s.chat_history_messages ?? "10"} onChange={(e) => set("chat_history_messages", e.target.value)} />
               </Field>
-              <Field label="Agent for chat summaries" hint="A small model is enough for a three-line summary. Leave this empty to use the planner.">
+              <Field label="Agent for chat summaries" hint="A small model is enough for a summary of up to 8 lines. Leave this empty to use the planner.">
                 <Choice
                   value={s.rollup_agent_id ?? ""}
                   onValueChange={(v) => set("rollup_agent_id", v)}

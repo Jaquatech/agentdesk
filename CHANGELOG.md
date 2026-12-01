@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+- Token figures say what they count: a backlog item's Cost, Tokens and Calls are labelled "This item only:", and the line under the backlog reads "Outside sprints (all calls)". The "This chat" card shows the last call (agent, kind, tokens, cost or "no price"/"running", characters sent); `GET /api/chats/:id` `usage` returns `last_agent`, `last_kind`, `last_tokens`, `last_cost` and `last_status`.
+- The "Agent for chat summaries" hint and the pitfalls and standards notes now describe the current chat memory (newest 10 messages, running summary of up to 8 lines).
+
 ### Added
 - Spend & limits: a "Project" filter next to "Kind of work" shows one project's spending (tiles, charts, tables, daily log and CSV). "Last 7 days" and the limits still count all projects.
 
