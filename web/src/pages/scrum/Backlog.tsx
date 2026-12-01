@@ -67,7 +67,7 @@ export function BacklogView({ data, sel, setSel, reload }: { data: Overview; sel
           </div>
         )}
         {showClosed && closed.map(row)}
-        {data.unplanned.runs > 0 && <div className="px-4 py-3"><UsageLine u={data.unplanned} label="Not in any sprint yet (refining items, product manager chat)" /></div>}
+        {data.unplanned.runs > 0 && <div className="px-4 py-3"><UsageLine u={data.unplanned} label="Outside sprints (all calls)" /></div>}
       </div>
       {current?.k === "new" ? <NewItem key="new" projectId={data.project.id} onDone={() => { reload(); setSel(null); }} />
         : item ? <ItemEditor key={`${item.id}:${item.status}:${item.step}`} item={item} onChanged={reload} />
@@ -159,9 +159,12 @@ function ItemEditor({ item, onChanged }: { item: Item; onChanged: () => void }) 
       <div className="flex flex-wrap gap-x-4 text-xs text-muted-foreground">
         <span>Developer <b className="text-foreground">{item.worker || "–"}</b></span>
         <span>Size <b className="text-foreground">{item.points != null ? `${item.points} pts` : "not estimated"}</b></span>
-        <span>Cost <b className="text-foreground">{money(item.cost)}</b></span>
-        <span>Tokens <b className="text-foreground">{(item.tokens / 1e6).toFixed(2)}M</b></span>
-        <span>Calls <b className="text-foreground">{item.runs}</b></span>
+        <span className="whitespace-nowrap">
+          This item only:{" "}
+          <span>Cost <b className="text-foreground">{money(item.cost)}</b></span>{" · "}
+          <span>Tokens <b className="text-foreground">{(item.tokens / 1e6).toFixed(2)}M</b></span>{" · "}
+          <span>Calls <b className="text-foreground">{item.runs}</b></span>
+        </span>
         {paths.length > 0 && <span>Paths <b className="font-mono text-foreground">{paths.join(" ")}</b></span>}
       </div>
       <div className="flex flex-wrap gap-2">

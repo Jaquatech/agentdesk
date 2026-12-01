@@ -460,11 +460,16 @@ export function registerRoutes(app: FastifyInstance, db: DB, vault: Vault, orch:
       COALESCE((SELECT tokens_in + cache_read + cache_write FROM runs WHERE chat_id = ? AND engine != 'shell' ORDER BY id DESC LIMIT 1), 0) AS last_prompt_tokens,
       COALESCE((SELECT prompt_chars FROM runs WHERE chat_id = ? AND engine != 'shell' ORDER BY id DESC LIMIT 1), 0) AS last_prompt_chars
     `).get(chatId, chatId, chatId) as { tokens: number; last_prompt_tokens: number; last_prompt_chars: number };
+    const last = db.prepare(`SELECT COALESCE(a.name, '') AS last_agent, r.kind AS last_kind,
+      r.tokens_in + r.cache_read + r.cache_write + r.tokens_out AS last_tokens, r.cost_usd AS last_cost, r.status AS last_status
+      FROM runs r LEFT JOIN agents a ON a.id = r.agent_id
+      WHERE r.chat_id = ? AND r.engine != 'shell' ORDER BY r.id DESC LIMIT 1`).get(chatId) as
+      { last_agent: string; last_kind: string; last_tokens: number; last_cost: number | null; last_status: string } | undefined;
     return {
       chat,
       planner_id: orch.plannerFor(chatId)?.id ?? null, // who answers the next message
       planning: orch.isPlanning(chatId),
-      usage,
+      usage: { ...usage, ...(last ?? { last_agent: "", last_kind: "", last_tokens: 0, last_cost: null, last_status: "" }) },
       messages: (() => {
         const files = db.prepare("SELECT id, message_id, name, mime, size, note, status, image_note FROM attachments WHERE chat_id = ? AND message_id IS NOT NULL ORDER BY id")
           .all(chatId) as { message_id: number }[];
