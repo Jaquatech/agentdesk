@@ -44,7 +44,7 @@ export function registerUsage(app: FastifyInstance, db: DB) {
       daily: q(`SELECT ${DAY} AS day, ${COST}, ${TOKENS} FROM runs r WHERE ${p.where} GROUP BY day ORDER BY day`),
       byAgent: q(`SELECT a.name, a.role, ${COST}, ${TOKENS} FROM runs r JOIN agents a ON a.id = r.agent_id
         WHERE ${p.where} GROUP BY a.id ORDER BY cost_usd DESC, runs DESC`),
-      byModel: q(`SELECT CASE WHEN r.model = '' THEN '(unknown)' ELSE r.model END AS model, r.engine, ${COST}, ${TOKENS}
+      byModel: q(`SELECT CASE WHEN r.model = '' THEN '(unknown)' ELSE r.model END AS model, r.engine, GROUP_CONCAT(DISTINCT r.kind) AS kinds, ${COST}, ${TOKENS}
         FROM runs r WHERE ${p.where} GROUP BY r.model, r.engine ORDER BY cost_usd DESC, runs DESC`),
       byProject: q(`SELECT COALESCE(p.name, '(no project)') AS name, ${COST}, ${TOKENS} FROM runs r
         LEFT JOIN projects p ON p.id = ${PROJECT} WHERE ${p.where} GROUP BY p.id ORDER BY cost_usd DESC, runs DESC`),

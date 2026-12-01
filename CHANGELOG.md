@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### Fixed
+
+- Chat memory: no message silently drops out of what the planner or product manager knows. Messages that leave the window are folded into one running summary per chat (8 lines at most) before they are dropped, about every half window; each message is clipped to its first 1000 and last 500 characters so a decision at the end is kept. A prompt names whose summary each one is (this chat or another chat's title), carries at most 3 other chats' summaries, and no longer sends the summaries of deleted chats. A failed or limit-refused summary no longer stops a chat for good. In Scrum projects the product manager can add journal notes, shown as "Noted for later chats".
+- The message window is now 10 by default (Settings value already stored is kept) and each project can set its own under "Messages sent from a chat".
+- Wording: the Settings checkbox names the **Start N tasks** button, Models & keys says once that keys are encrypted, and `CLAUDE.md` describes the current theme and fonts.
+- Office: a logo picture uploaded in the Office designer shows on the lobby wall sign again (the sign only read the colour). The kitchen tables are a mid wood so they stand out from the light floor in every style.
+- Office: the room buttons above the office (Office page, home page, chat) look and behave like those in the Office designer and follow the light and dark theme.
+- Running tasks: History fills the rest of the window (at least 32rem) and its Done, Released and Archive tabs list the newest finished task first. A stopped task shows the same red step on the board card and in the side panel. The top strip says "needs your OK" (not "waiting for checks") when an agent waits for approval.
+- Backlog & PIs, Releases: one list of released sprints of every PI, newest release first, each with its PI (a link to the PI, where release notes and "Reopen PI" are) and release date and time. Release times show in local time (they were UTC). Acceptance criteria written as `- [ ]` show a read-only checkbox instead of the brackets.
+- Agents & teams starts at the left and its agent cards use the full width (up to 5 columns); "Approved in round 1" no longer leaves the "1" alone on a line. The chat header Team picker shows its whole text on desktop widths. In Scrum projects the chat page and empty state say requests go to the backlog. "Backlog page" is now "Backlog & PIs" in the chat message and the built-in pages (existing pages are not changed).
+
+- The sidebar shows the 5 latest chats per project with a "View all" / "View less" button; the open chat always stays visible.
+- Light theme with more contrast: a darker page background, borders, input edges and muted text, visible card outlines, task board columns and spend meters, and darker brand, error, success and warning text, and inactive tabs are darker in the light theme. Every destructive button now has the softer dark background the agent Delete button had; the rest of the dark theme is unchanged. The light accessibility scans now really run in the light theme.
+
 ### Added
 
 - Mission control replaces the start page: the office with the team at work, what needs you (commands to allow, stopped tasks, tasks ready to merge), today's spend, the active sprint and what just happened. Without a project it shows the first steps.
@@ -13,6 +27,10 @@
 - Tables, task lists, strikethrough and bare links in chat messages, task summaries, reviews, specs, release notes and wiki pages now render as such. Before, a table an agent wrote showed up as one run-on paragraph. Wide tables scroll sideways inside the message.
 - Planner and product-manager answers start with what they need from you, ask questions as a numbered list with their default and status, and keep tables for comparisons (about 50 tokens more per call).
 
+- Data factory: the Models step shows how each model did on this project's own judged runs ("pass 84%" in the list, "Pass rate here" in the model), the Judge button says what judging will cost ("Judge run 3 · about $0.04"), a judge from the same family as a tested model gets a warning above the button, and the report has a quality-against-cost chart (inline SVG with a text table for screen readers) when two or more models were judged.
+- Project wiki and Documents share one three-column layout: page list, the page (with its section and update time) and a context column (links to the sprint or task, pages that link here, who may change a General guide). The wiki header shows the page count, the last update and about how many tokens the wiki index sent to agents takes (`GET /api/projects/:id/wiki-index`).
+- Spend & limits opens with the last 7 days against the daily limit and a Limits box (today and the active sprint, with where the sprint lands at this pace). By model is now a table with a "Used for" column and each model's share of the cost.
+- Project chat: the planner's proposal is a numbered plan card (title, paths, who builds it, status) with a **Start N tasks** button, each message has a header with avatar, name, role and time, and a side column (under the chat on narrow screens) shows the project, base branch, remote, team and last call size, plus links to the project's wiki pages. "Run plan" is now "Start N tasks".
 - Check & approve review: each kind of finding has its own colour and name, the before and after text marks exactly what changes, and a likely surname the check missed is offered with one click to add it to your people list.
 
 - The Data factory is one loop: a stepper of seven numbered steps (Import, Check & approve, Models, Run, Judge, Your votes, Report) with a status line each, then Data rules. The Report step opens with a card that says which model to use and holds the export buttons; Your votes has large Good and Bad buttons; a running run shows one progress bar per model. The header shows the best pass rate, best value and this month's test spend.
@@ -23,6 +41,10 @@
 - New frame for every page: a sidebar in four groups (Today, Projects, Your AI team, Settings), a live status strip (who is working, on what, today's spend) and a page header with a title and one sentence on what the page is for. **Providers & keys** is now **Models & keys**, **Usage & billing** is **Spend & limits**, and **Agents** is **Agents & teams**; **Running tasks** shows how many tasks need you.
 - Developers no longer ask before running a verify command of their project, written exactly as in the project settings (not when the project has an env file for checks). On the built-in engine this covers every such command; Claude Code agents get it for single plain commands, without quotes, `*`, `&&` or `;`.
 - Mission control no longer repeats command approvals. The approval bar at the top of every page is the one place to allow once, always allow, or deny; the "Needs you" card on the start page says so and keeps the merge button. Reason: the bar carries the "always allow" rule and the pipe and redirect limit, which the card did not.
+
+### Security
+
+- Updated `glob` to 14.0.6, used by the server's static-file package, for a moderate security advisory (GHSA-qxr8-q827-836c).
 
 ## 1.8.0 (2026-11-29)
 

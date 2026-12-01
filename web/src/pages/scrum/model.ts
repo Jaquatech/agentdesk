@@ -1,3 +1,5 @@
+import { utcMillis } from "../../lib/localTime.ts";
+
 export type Usage = {
   cost: number; tokens: number; runs: number;
   by_kind: Record<string, { cost: number; tokens: number; runs: number }>; by_model: Record<string, { cost: number; tokens: number; runs: number }>;
@@ -41,26 +43,28 @@ export const TABS: { id: Tab; label: string; hint: string }[] = [
   { id: "releases", label: "Releases", hint: "Released sprints with release notes and security review" },
 ];
 
-export function groupsByTab(d: Overview): Record<"coming" | "current" | "releases", Group[]> {
+/** Released sprints of every PI in one list: newest release first, then the higher sprint number. */
+export function releasedSprints(sprints: Sprint[]): Sprint[] {
+  return sprints.filter((s) => s.status === "released")
+    .sort((a, b) => utcMillis(b.released_at) - utcMillis(a.released_at) || b.number - a.number);
+}
+
+export function groupsByTab(d: Overview): { coming: Group[]; current: Group[]; releases: Sprint[] } {
   const asc = (a: Sprint, b: Sprint) => a.number - b.number;
   const known = new Set(d.pis.map((p) => p.id));
   const loose = d.sprints.filter((s) => !s.pi_id || !known.has(s.pi_id));
-  const coming: Group[] = [], current: Group[] = [], releases: Group[] = [];
+  const coming: Group[] = [], current: Group[] = [];
   for (const pi of d.pis) {
     const own = d.sprints.filter((s) => s.pi_id === pi.id).sort(asc);
     const where = own.some(isLive) ? "current" : pi.status === "closed" ? "closed" : own.some((s) => s.status === "released") ? "current" : "coming";
     if (where === "current") current.push({ pi, sprints: own });
     else if (where === "coming") coming.push({ pi, sprints: own });
-    const rel = own.filter((s) => s.status === "released").sort((a, b) => b.number - a.number);
-    if (rel.length) releases.push({ pi, sprints: rel });
   }
   const plan = loose.filter((s) => s.status === "planning").sort(asc);
   const live = loose.filter(isLive).sort(asc);
-  const rel = loose.filter((s) => s.status === "released").sort((a, b) => b.number - a.number);
   if (plan.length) coming.push({ pi: null, sprints: plan });
   if (live.length) current.push({ pi: null, sprints: live });
-  if (rel.length) releases.push({ pi: null, sprints: rel });
-  return { coming, current, releases };
+  return { coming, current, releases: releasedSprints(d.sprints) };
 }
 
 export function sprintOfTask(d: Overview, taskId: number): Sprint | undefined {

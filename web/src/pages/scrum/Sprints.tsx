@@ -13,16 +13,22 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { type Sprint, type Pi, type Overview, type Preview, type Sel, type Tab, type Group, sprintName, isLive, same, sprintOfTask } from "./model.ts";
 import { UsageLine } from "./UsageLine.tsx";
+import { localTime } from "../../lib/localTime.ts";
 
-export function PiView({ tab, groups, data, agents, sel, setSel, reload, onNew }: {
-  tab: Exclude<Tab, "backlog">; groups: Group[]; data: Overview; agents: Agent[]; sel: Sel | null; setSel: (s: Sel | null) => void; reload: () => void;
+export function PiView({ tab, groups, released, data, agents, sel, setSel, reload, onNew }: {
+  tab: Exclude<Tab, "backlog">; groups: Group[]; /** The Releases tab: one flat list, newest release first. */ released: Sprint[]; data: Overview; agents: Agent[]; sel: Sel | null; setSel: (s: Sel | null) => void; reload: () => void;
   onNew: (kind: "pi" | "sprint", pi?: number) => void;
 }) {
   const tasksOf = (s: Sprint) => (tab === "current" && isLive(s) ? data.tasks.filter((t) => t.sprint_id === s.id) : []);
-  const entries: Sel[] = groups.flatMap((g) => [
-    ...(g.pi ? [{ k: "pi", id: g.pi.id } as Sel] : []),
-    ...g.sprints.flatMap((s) => [{ k: "sprint", id: s.id } as Sel, ...tasksOf(s).map((t) => ({ k: "task", id: t.id }) as Sel)]),
-  ]);
+  const piOf = (s: Sprint) => data.pis.find((p) => p.id === s.pi_id);
+  const releasedList = tab === "releases" ? released : [];
+  const entries: Sel[] = [
+    ...groups.flatMap((g) => [
+      ...(g.pi ? [{ k: "pi", id: g.pi.id } as Sel] : []),
+      ...g.sprints.flatMap((s) => [{ k: "sprint", id: s.id } as Sel, ...tasksOf(s).map((t) => ({ k: "task", id: t.id }) as Sel)]),
+    ]),
+    ...releasedList.flatMap((s) => [{ k: "sprint", id: s.id } as Sel, ...(piOf(s) ? [{ k: "pi", id: s.pi_id! } as Sel] : [])]),
+  ];
   const current = entries.find((e) => same(sel, e)) ?? (sel?.k === "task" ? sel : undefined) ?? (tab === "current" ? entries.find((e) => e.k === "task") : undefined) ?? entries[0] ?? null;
   const is = (e: Sel) => same(current, e);
   const sprint = current?.k === "sprint" ? data.sprints.find((s) => s.id === current.id) : undefined;
@@ -38,7 +44,24 @@ export function PiView({ tab, groups, data, agents, sel, setSel, reload, onNew }
             <Button size="sm" onClick={() => onNew("sprint")}><Plus data-icon="inline-start" /> New sprint</Button>
           </div>
         )}
-        {groups.length === 0 && <Empty className="border-0"><EmptyHeader><EmptyDescription>{{
+        {releasedList.map((s) => {
+          const own = piOf(s);
+          return (
+            <div key={s.id} className={cn("border-b hover:bg-muted", is({ k: "sprint", id: s.id }) && "bg-accent")}>
+              <button type="button" className="flex w-full flex-col gap-1 px-4 pt-3 pb-1 text-left" onClick={() => setSel({ k: "sprint", id: s.id })}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <b>{sprintName(s)}</b>
+                  <ToneBadge tone="good">released</ToneBadge>
+                  {s.released_at && <span className="ml-auto text-xs text-muted-foreground">{localTime(s.released_at)}</span>}
+                </div>
+              </button>
+              <div className="px-4 pb-2 text-xs">
+                {own ? <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setSel({ k: "pi", id: own.id })}>PI: {own.name}</Button> : <span className="text-muted-foreground">Without a PI</span>}
+              </div>
+            </div>
+          );
+        })}
+        {groups.length === 0 && releasedList.length === 0 && <Empty className="border-0"><EmptyHeader><EmptyDescription>{{
           coming: "No PI or sprint is planned. A PI groups sprints under one goal. A sprint takes the ready backlog items by priority up to the team's capacity.",
           current: "Nothing is being delivered. Start a sprint from Coming PI.",
           releases: "Nothing is released yet. A sprint is released after its tasks are merged.",
@@ -155,7 +178,7 @@ function SprintDetail({ s, data, reload, onTask }: { s: Sprint; data: Overview; 
       <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
         <span>Tasks <b className="text-foreground">{tasks.length ? `${merged}/${tasks.length} merged` : "none yet"}</b></span>
         {s.capacity > 0 && <span>Capacity <b className="text-foreground">{s.capacity} pts</b></span>}
-        {s.released_at && <span>Released <b className="text-foreground">{s.released_at.slice(0, 16).replace("T", " ")}</b></span>}
+        {s.released_at && <span>Released <b className="text-foreground">{localTime(s.released_at)}</b></span>}
       </div>
       <UsageLine u={s.usage} />
 

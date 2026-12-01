@@ -2,14 +2,10 @@ import { useEffect, useState } from "react";
 import { get, useLiveEvents, type Activity, type Agent, type AgentState } from "../api.ts";
 import { AgentAvatar } from "./AgentAvatar.tsx";
 import { cn } from "@/lib/utils";
+import { stateLine } from "../lib/agentState.ts";
 
 type StripAgent = Pick<Agent, "id" | "name" | "appearance" | "enabled">;
 type Budget = { day: { spent: number; limit: number } };
-
-const STATE_LABEL: Record<AgentState, string> = {
-  idle: "on a break", thinking: "thinking", reading: "reading code", typing: "writing code",
-  running: "running a command", reviewing: "reviewing", waiting: "waiting for checks", error: "hit a problem",
-};
 
 /** Live strip under the header bar: who is working on what, and today's spend. */
 export function StatusStrip() {
@@ -51,7 +47,7 @@ export function StatusStrip() {
             <>
               <AgentAvatar agent={a} size={20} state={act.state} />
               <span className="font-medium">{a.name}</span>
-              <span className="text-muted-foreground">{STATE_LABEL[act.state]}{act.detail ? `: ${act.detail}` : ""}</span>
+              <span className="text-muted-foreground">{stateLine(act)}</span>
             </>
           );
           const chip = "flex max-w-72 items-center gap-1.5 rounded-full border bg-background px-2 py-0.5 whitespace-nowrap";
@@ -68,7 +64,7 @@ export function StatusStrip() {
         <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
           <span>Today ${day.spent.toFixed(2)}{day.limit > 0 ? ` of $${day.limit}` : ""}</span>
           {day.limit > 0 && (
-            <div role="meter" aria-label="Today's spend against the daily limit" aria-valuemin={0} aria-valuemax={day.limit} aria-valuenow={Math.min(day.spent, day.limit)} className="h-1.5 w-20 overflow-hidden rounded-full bg-muted">
+            <div role="meter" aria-label="Today's spend against the daily limit" aria-valuemin={0} aria-valuemax={day.limit} aria-valuenow={Math.min(day.spent, day.limit)} className="h-1.5 w-20 overflow-hidden rounded-full bg-input dark:bg-muted">
               <div className={cn("h-full rounded-full", pct >= 80 ? "bg-destructive" : "bg-[var(--live)]")} style={{ width: `${pct}%` }} />
             </div>
           )}

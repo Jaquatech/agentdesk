@@ -3,9 +3,11 @@ import Markdown from "../components/Markdown.tsx";
 import { Building2, GitMerge, Milestone, NotebookPen, Paperclip, RotateCcw, ListChecks, MessageSquare, Play, Send, Trash2, Pencil } from "lucide-react";
 import { ApiError, get, post, put, del, parseJson, uploadAttachment, useLiveEvents, useLoad, type Agent, type Chat, type Message, type Project, type Task, type Team } from "../api.ts";
 import { clearDraft, getDraft, mergeById, setDraft, withSuggestion } from "../lib/chatDraft.ts";
-import { agentLabel, specialty } from "../lib/agentLabel.ts";
-import { StatusBadge, Avatar, Modal, Field, money } from "../components/ui.tsx";
-import { lookFor } from "../office/palette.ts";
+import { agentLabel, roleName, specialty } from "../lib/agentLabel.ts";
+import { StatusBadge, Modal, Field } from "../components/ui.tsx";
+import { AgentAvatar } from "../components/AgentAvatar.tsx";
+import { PlanCard } from "./chat/PlanCard.tsx";
+import { ChatSide } from "./chat/ChatSide.tsx";
 import { Office } from "../office/Office.tsx";
 import { TaskPanel } from "./TaskPanel.tsx";
 import { MessageFiles, PendingFiles, type Pending } from "../components/Attachments.tsx";
@@ -23,6 +25,12 @@ import { cn } from "@/lib/utils";
 
 type ChatUsage = { tokens: number; last_prompt_tokens: number; last_prompt_chars: number };
 type ChatData = { chat: Chat; planner_id: number | null; planning: boolean; messages: Message[]; tasks: Task[]; usage?: ChatUsage };
+
+/** Stored times are UTC without a zone marker. */
+function messageTime(iso: string) {
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso.replace(" ", "T")}Z`);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
 
 function fmtTokens(n: number) {
   if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M`;
@@ -176,7 +184,9 @@ export function ChatPage({ chatId, tab = "chat", projects, onChanged }: { chatId
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
         title={data.chat.title}
-        purpose="Talk to the planner about what to build. It answers, asks, and proposes tasks; nothing starts until you approve."
+        purpose={project?.process === "scrum"
+          ? "Talk to the product manager about what to build. New requests go to the backlog; nothing is built until you start a sprint."
+          : "Talk to the planner about what to build. It answers, asks, and proposes tasks; nothing starts until you approve."}
         facts={project ? [{ value: project.name, label: "project" }] : undefined}
         actions={<div className="flex flex-wrap items-center justify-end gap-2">
         {!!data.usage?.tokens && (
@@ -189,7 +199,7 @@ export function ChatPage({ chatId, tab = "chat", projects, onChanged }: { chatId
         <Button variant="ghost" size="icon-sm" title="Rename" onClick={rename}><Pencil /></Button>
         <Button variant="ghost" size="icon-sm" title="Delete chat" onClick={remove}><Trash2 /></Button>
         {teams.length > 0 && (
-          <Choice size="sm" className="w-auto max-w-56" title={`Team working on this chat: ${team?.name ?? "every enabled agent"}`}
+          <Choice size="sm" className="w-auto max-w-56 lg:max-w-none" title={`Team working on this chat: ${team?.name ?? "every enabled agent"}`}
             value={data.chat.team_id ? String(data.chat.team_id) : ""} onValueChange={(v) => setTeam(v ? Number(v) : null)}
             options={[
               { value: "", label: `Team: ${teams.find((t) => t.id === project?.team_id)?.name ?? "all agents"} (project's)` },
@@ -217,7 +227,7 @@ export function ChatPage({ chatId, tab = "chat", projects, onChanged }: { chatId
         <div className="min-h-0 flex-1">
           {tab === "tasks" ? <TaskPanel chatId={chatId} agents={agents} />
             : tab === "office" ? <Office chatId={chatId} />
-            : <ChatView data={data} agents={agents} planning={planning} setPlanning={markPlanning} openTasks={() => setTab("tasks")} />}
+            : <ChatView data={data} agents={agents} project={project} team={team} planning={planning} setPlanning={markPlanning} openTasks={() => setTab("tasks")} />}
         </div>
       </div>
     </div>
@@ -238,8 +248,8 @@ function placeOf(el: HTMLElement) {
   return { top: el.scrollTop, atBottom: el.scrollHeight - el.scrollTop - el.clientHeight <= NEAR_BOTTOM };
 }
 
-function ChatView({ data, agents, planning, setPlanning, openTasks }: {
-  data: ChatData; agents: Agent[]; planning: boolean; setPlanning: (b: boolean) => void; openTasks: () => void;
+function ChatView({ data, agents, project, team, planning, setPlanning, openTasks }: {
+  data: ChatData; agents: Agent[]; project?: Project; team?: Team; planning: boolean; setPlanning: (b: boolean) => void; openTasks: () => void;
 }) {
   const chatId = data.chat.id;
   const [text, setText] = useState(() => getDraft(chatId).text);
@@ -353,7 +363,8 @@ function ChatView({ data, agents, planning, setPlanning, openTasks }: {
   const planner = agents.find((a) => a.id === data.planner_id) ?? agents.find((a) => a.role === "planner" && a.enabled);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col overflow-y-auto min-[1100px]:flex-row min-[1100px]:overflow-hidden">
+    <div className="flex min-h-[70dvh] min-w-0 flex-1 flex-col min-[1100px]:min-h-0">
       <div className="flex-1 overflow-auto px-6 py-4" ref={scrollRef}>
         <div className="mx-auto flex max-w-3xl flex-col gap-4">
           {data.messages.length === 0 && (
@@ -361,7 +372,9 @@ function ChatView({ data, agents, planning, setPlanning, openTasks }: {
               <EmptyHeader>
                 <EmptyTitle>Start the conversation</EmptyTitle>
                 <EmptyDescription>
-                  Describe what you want built or changed. {planner ? <><b>{planner.name}</b> reads the code and proposes tasks.</> : <>Create a planner under <a href="#/agents">Agents</a> first.</>}
+                  Describe what you want built or changed. {planner ? <>{project?.process === "scrum"
+                    ? <><b>{planner.name}</b> adds the request to the backlog, where it is refined until Ready.</>
+                    : <><b>{planner.name}</b> reads the code and proposes tasks.</>}</> : <>Create a planner under <a href="#/agents">Agents</a> first.</>}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -373,8 +386,10 @@ function ChatView({ data, agents, planning, setPlanning, openTasks }: {
               <div key={m.id} className={cn("flex flex-col gap-1", m.role === "user" && "items-end", m.role === "event" && "border-l-2 pl-3 text-sm text-muted-foreground")}>
                 {m.role !== "event" && (
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    {a && <Avatar look={lookFor(a.name, parseJson(a.appearance, {}))} size={18} />}
-                    {m.role === "user" ? "You" : a?.name ?? "Agent"}
+                    {a && <AgentAvatar agent={a} size={18} />}
+                    <b className="font-medium text-foreground">{m.role === "user" ? "You" : a?.name ?? "Agent"}</b>
+                    {a && m.role !== "user" && <span>{roleName(a.role)}</span>}
+                    <time dateTime={m.created_at} title={m.created_at}>{messageTime(m.created_at)}</time>
                   </div>
                 )}
                 {!(m.attachments?.length && m.content === "(see the attached files)") && (
@@ -438,43 +453,8 @@ function ChatView({ data, agents, planning, setPlanning, openTasks }: {
       </div>
       {editing && <EditTask task={editing} agents={agents} onClose={() => setEditing(null)} />}
     </div>
-  );
-}
-
-function PlanCard({ tasks, allTasks, agents, messageId, onEdit, openTasks }: {
-  tasks: Task[]; allTasks: Task[]; agents: Agent[]; messageId: number; onEdit: (t: Task) => void; openTasks: () => void;
-}) {
-  const proposed = tasks.filter((t) => t.status === "proposed");
-  const [busy, setBusy] = useState(false);
-  const run = async () => { setBusy(true); try { await post(`/api/messages/${messageId}/run`); } finally { setBusy(false); } };
-  const total = tasks.reduce((s, t) => s + t.cost_usd, 0);
-  return (
-    <Card className="w-full gap-0 py-0">
-      {tasks.map((t) => {
-        const w = agents.find((a) => a.id === t.worker_id);
-        return (
-          <div key={t.id} className="flex items-start gap-2.5 border-b px-3 py-2">
-            {w ? <Avatar look={lookFor(w.name, parseJson(w.appearance, {}))} size={22} /> : <span className="w-5" />}
-            <div className="min-w-0 flex-1">
-              <b>{t.title}</b>
-              <div className="text-xs text-muted-foreground">{w?.name ?? "any developer"} · <span className="font-mono">{parseJson<string[]>(t.paths, []).join(" ") || "any path"}</span></div>
-              {(() => {
-                const after = parseJson<number[]>(t.after_ids ?? "[]", []).map((id) => allTasks.find((o) => o.id === id)?.title ?? `task #${id}`);
-                return after.length ? <div className="text-xs text-muted-foreground">Starts after {after.join(", ")} {after.length === 1 ? "is" : "are"} merged</div> : null;
-              })()}
-            </div>
-            <StatusBadge status={t.status} />
-            {t.status === "proposed" && <Button variant="outline" size="sm" onClick={() => onEdit(t)}>Edit</Button>}
-          </div>
-        );
-      })}
-      <div className="flex items-center gap-2 rounded-b-xl bg-muted px-3 py-2">
-        {proposed.length > 0
-          ? <Button size="sm" onClick={run} disabled={busy}><Play data-icon="inline-start" /> Run {proposed.length === tasks.length ? "plan" : `${proposed.length} tasks`}</Button>
-          : <Button variant="outline" size="sm" onClick={openTasks}>Open running tasks</Button>}
-        <span className="ml-auto text-xs text-muted-foreground">{tasks.length} task{tasks.length === 1 ? "" : "s"}{total ? ` · ${money(total)}` : ""}</span>
-      </div>
-    </Card>
+    <ChatSide project={project} team={team} usage={data.usage} />
+    </div>
   );
 }
 

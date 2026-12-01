@@ -1,6 +1,6 @@
 import { ROOM_TYPES, isItemId, isRoomType } from "./catalog.ts";
 import { isThemeId } from "./themes.ts";
-import type { Config, ItemId, RoomConfig, RoomSize, TeamInfo } from "./types.ts";
+import type { Config, ItemId, LogoConfig, RoomConfig, RoomSize, TeamInfo } from "./types.ts";
 
 export const MAX_ROOMS = 24;
 const MAX_LAYOUT_CHARS = 20_000;
@@ -67,14 +67,21 @@ function legacyRooms(settings: Record<string, string>, teams: TeamInfo[]): RoomC
   return rooms;
 }
 
+/** The wall sign's logo from the settings: the colour, and the uploaded picture when it is a `data:image/` URL. */
+export function logoFromSettings(settings: Record<string, string>): LogoConfig {
+  const logo: LogoConfig = {};
+  if (settings.logo_color) logo.color = settings.logo_color;
+  if (/^data:image\/(png|jpeg|webp|svg\+xml)[;,]/.test(settings.logo_image ?? "")) logo.image = settings.logo_image;
+  return logo;
+}
+
 /** The office config: the saved layout when there is a valid one, otherwise built from the old switches. */
 export function layoutFromSettings(settings: Record<string, string>, teams: TeamInfo[]): Config {
   const style = settings.office_style ?? "";
-  const color = settings.logo_color;
   return {
     theme: isThemeId(style) ? style : "nordic",
     company: settings.company_name || "AgentDesk",
-    logo: color ? { color } : {},
+    logo: logoFromSettings(settings),
     mascot: settings.office_mascot !== "false",
     rooms: savedRooms(settings.office_layout) ?? legacyRooms(settings, teams),
   };

@@ -7,8 +7,8 @@ import { buildApp } from "../src/index.ts";
 import { engineOverride } from "../src/providers/index.ts";
 import { DemoEngine } from "../src/engines/demo.ts";
 import { applyWikiWrites, projectWikiContext, readWikiPage, searchWikiPages, WIKI_READ_CAP } from "../src/documents.ts";
-import { messagesDueForRollup, type RollupState } from "../src/chatHistory.ts";
-import { openDb, type DB } from "../src/db.ts";
+import { chatWindow, messagesDueForRollup, type RollupState } from "../src/chatHistory.ts";
+import { historyWindow, openDb, type DB } from "../src/db.ts";
 import { seedDemo } from "../src/demoSeed.ts";
 import { runTool } from "../src/engines/tools.ts";
 import type { EngineRequest, EngineResult } from "../src/engines/types.ts";
@@ -74,7 +74,7 @@ describe("lean context", () => {
   it("clamps the history window and a 40-message chat sends only that window", async () => {
     const { ctx, repo, call } = await app();
     const settings = await call("GET", "/api/settings");
-    expect(settings.body.chat_history_messages).toBe("16");
+    expect(settings.body.chat_history_messages).toBe("10");
     expect((await call("PUT", "/api/settings", { chat_history_messages: "3" })).body.chat_history_messages).toBe("6");
     expect((await call("PUT", "/api/settings", { chat_history_messages: "100" })).body.chat_history_messages).toBe("40");
     expect((await call("PUT", "/api/settings", { chat_history_messages: "6" })).body.chat_history_messages).toBe("6");
@@ -149,7 +149,7 @@ describe("lean context", () => {
     const plan = seen.find((s) => s.prompt.includes("# Conversation"))!;
     expect(plan.prompt).not.toContain("EARLY-MARKER");
     expect(plan.prompt).not.toContain("only then");
-    expect(plan.prompt.match(/^## (?:User|You \(earlier\))/gm)).toHaveLength(16);
+    expect(plan.prompt.match(/^## (?:User|You \(earlier\))/gm)).toHaveLength(10);
     expect(plan.system).toMatch(/# Project wiki/);
     expect(plan.system).toMatch(/Ship day/);
     expect(plan.system).not.toMatch(/only then/);
@@ -275,7 +275,12 @@ describe("lean context", () => {
     expect(state.history_rollup_anchor).toBeGreaterThan(0);
     expect(ctx.db.prepare("SELECT COUNT(*) AS n FROM project_journal WHERE text LIKE '%must not be stored%'").get()).toEqual({ n: 0 });
 
-    // ok with no summary lines is a failure too: nothing is stored, and the next message does not try again.
+  });
+
+  it("an ok answer with no summary lines is a failure too: nothing is stored, and the next message does not try again", async () => {
+    const { ctx, repo, call } = await app();
+    await call("PUT", "/api/settings", { chat_history_messages: "6" });
+    const project = await call("POST", "/api/projects", { name: "demo", source: "local", path: repo });
     const chat2 = await call("POST", "/api/chats", { project_id: project.body.id });
     fill(ctx, chat2.body.id as number, 39);
     const prompts2: string[] = [];
@@ -293,25 +298,211 @@ describe("lean context", () => {
     expect(ctx.db.prepare("SELECT COUNT(*) AS n FROM project_journal WHERE chat_id = ? AND kind = 'rollup'").get(chat2.body.id)).toEqual({ n: 0 });
   });
 
-  it("shows at most 10 roll-up notes when 40 other journal entries are present", async () => {
+  const SUMMARY_START = "# Summarize dropped chat messages";
+  const assistants = (ctx: Awaited<ReturnType<typeof buildApp>>, chatId: number) =>
+    (ctx.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE chat_id = ? AND role = 'assistant'").get(chatId) as { n: number }).n;
+  const rollups = (ctx: Awaited<ReturnType<typeof buildApp>>, chatId: number) =>
+    ctx.db.prepare("SELECT text FROM project_journal WHERE chat_id = ? AND kind = 'rollup' ORDER BY id").all(chatId) as { text: string }[];
+
+  it("sends 40 notes, this chat's summary (at most 10 rows) and the newest summary of 3 other chats, each named", async () => {
     const { ctx, repo, call } = await app();
     const project = await call("POST", "/api/projects", { name: "demo", source: "local", path: repo });
-    const chat = await call("POST", "/api/chats", { project_id: project.body.id });
-    const ins = ctx.db.prepare("INSERT INTO project_journal (project_id, text, kind) VALUES (?, ?, ?)");
-    for (let i = 1; i <= 40; i++) ins.run(project.body.id, `JNOTE-${i}-END`, "");
-    for (let i = 1; i <= 15; i++) ins.run(project.body.id, `JROLL-${i}-END`, "rollup");
+    const chat = await call("POST", "/api/chats", { project_id: project.body.id, title: "Main chat" });
+    const ins = ctx.db.prepare("INSERT INTO project_journal (project_id, chat_id, text, kind) VALUES (?, ?, ?, ?)");
+    for (let i = 1; i <= 40; i++) ins.run(project.body.id, null, `JNOTE-${i}-END`, "");
+    for (let i = 1; i <= 15; i++) ins.run(project.body.id, chat.body.id, `Earlier in this chat:\nJOWN-${i}-END`, "rollup");
+    for (let c = 1; c <= 5; c++) {
+      const other = await call("POST", "/api/chats", { project_id: project.body.id, title: `Other ${c}` });
+      ins.run(project.body.id, other.body.id, `Earlier in this chat:\nJOLD-${c}-END`, "rollup");
+      ins.run(project.body.id, other.body.id, `Earlier in this chat:\nJOTHER-${c}-END`, "rollup");
+    }
+    ins.run(project.body.id, null, "JGONE-END", "rollup");
     let prompt = "";
     engineOverride.engine = { run: async (req) => { prompt = req.prompt; return ok("plan", { reply: "Noted.", tasks: [] }); } };
     await call("POST", `/api/chats/${chat.body.id}/messages`, { content: "hello" });
     await waitFor(() => ctx.db.prepare("SELECT id FROM messages WHERE chat_id = ? AND content = 'Noted.'").get(chat.body.id) as { id: number } | undefined);
     expect(prompt.match(/JNOTE-\d+-END/g)).toHaveLength(40);
-    expect(prompt.match(/JROLL-\d+-END/g)).toHaveLength(10);
-    expect(prompt).toMatch(/JNOTE-1-END/);
-    expect(prompt).toMatch(/JNOTE-40-END/);
-    expect(prompt).toMatch(/JROLL-6-END/);
-    expect(prompt).toMatch(/JROLL-15-END/);
-    expect(prompt).not.toMatch(/JROLL-5-END/);
-    expect(prompt).not.toMatch(/JROLL-1-END/);
+    expect(prompt.match(/JOWN-\d+-END/g)).toHaveLength(10);
+    expect(prompt).toMatch(/JOWN-6-END/);
+    expect(prompt).toMatch(/JOWN-15-END/);
+    expect(prompt).not.toMatch(/JOWN-5-END/);
+    expect(prompt).toMatch(/Summary of this chat:\nJOWN-6-END/);
+    expect(prompt.match(/JOTHER-\d+-END/g)).toEqual(["JOTHER-3-END", "JOTHER-4-END", "JOTHER-5-END"]);
+    expect(prompt).not.toMatch(/JOLD-/);
+    expect(prompt).toMatch(/Summary of the chat "Other 5":\nJOTHER-5-END/);
+    expect(prompt).not.toMatch(/JGONE-END/);
+    expect(prompt).not.toMatch(/Earlier in this chat:/);
+  });
+
+  it("the message window is a project setting: default 10, project wins, empty follows Settings, clamped, kept when not sent", async () => {
+    const { ctx, repo, call } = await app();
+    expect(ctx.db.prepare("SELECT value FROM settings WHERE key = 'chat_history_messages'").get()).toBeUndefined();
+    const project = await call("POST", "/api/projects", { name: "demo", source: "local", path: repo });
+    const id = project.body.id as number;
+    const chat = await call("POST", "/api/chats", { project_id: id });
+    const win = () => chatWindow(ctx.db, chat.body.id as number);
+    const stored = () => (ctx.db.prepare("SELECT chat_history_messages AS n FROM projects WHERE id = ?").get(id) as { n: number }).n;
+    const form = { name: "demo", source: "local", path: repo };
+    expect(historyWindow("")).toBe(10);
+    expect(stored()).toBe(0);
+    expect(win()).toBe(10);
+    await call("PUT", "/api/settings", { chat_history_messages: "20" });
+    expect(win()).toBe(20);
+    await call("PUT", `/api/projects/${id}`, { ...form, chat_history_messages: "8" });
+    expect([stored(), win()]).toEqual([8, 8]);
+    await call("PUT", "/api/settings", { chat_history_messages: "30" });
+    expect(win()).toBe(8);
+    await call("PUT", `/api/projects/${id}`, form);
+    expect(stored()).toBe(8);
+    await call("PUT", `/api/projects/${id}`, { ...form, chat_history_messages: "3" });
+    expect(win()).toBe(6);
+    await call("PUT", `/api/projects/${id}`, { ...form, chat_history_messages: 100 });
+    expect(win()).toBe(40);
+    await call("PUT", `/api/projects/${id}`, { ...form, chat_history_messages: "" });
+    expect([stored(), win()]).toEqual([0, 30]);
+  });
+
+  it("a long chat: after every reply each older message is in the prompt or already in the summary", async () => {
+    const { ctx, repo, call } = await app();
+    await call("PUT", "/api/settings", { chat_history_messages: "6" });
+    const project = await call("POST", "/api/projects", { name: "demo", source: "local", path: repo });
+    const chat = await call("POST", "/api/chats", { project_id: project.body.id });
+    const chatId = chat.body.id as number;
+    let answer = 0, summaries = 0;
+    const lost: string[] = [];
+    const summaryPrompts: string[] = [];
+    engineOverride.engine = { run: async (req) => {
+      if (req.prompt.startsWith(SUMMARY_START)) {
+        summaryPrompts.push(req.prompt);
+        return ok(`SUMMARY-${++summaries}-END`);
+      }
+      const rolled = (ctx.db.prepare("SELECT history_rolled_to AS n FROM chats WHERE id = ?").get(chatId) as { n: number }).n;
+      const all = ctx.db.prepare("SELECT id, content FROM messages WHERE chat_id = ? AND role != 'event' ORDER BY id").all(chatId) as { id: number; content: string }[];
+      for (const m of all) if (m.id > rolled && !req.prompt.includes(m.content)) lost.push(m.content);
+      return ok("plan", { reply: `ANS-${++answer}-END`, tasks: [] });
+    }};
+    // Three messages are added directly before each reply, so the chat grows fast and there are few slow planner calls.
+    const seed = ctx.db.prepare("INSERT INTO messages (chat_id, role, content) VALUES (?, ?, ?)");
+    for (let i = 1; i <= 7; i++) {
+      for (const k of ["a", "b", "c"]) seed.run(chatId, k === "b" ? "assistant" : "user", `SEED-${i}${k}-END`);
+      await call("POST", `/api/chats/${chatId}/messages`, { content: `USERMSG-${i}-END` });
+      await waitFor(() => ctx.db.prepare("SELECT id FROM messages WHERE chat_id = ? AND content = ?").get(chatId, `ANS-${i}-END`) as { id: number } | undefined);
+    }
+    expect(lost).toEqual([]);
+    expect(summaries).toBeGreaterThan(2);
+    // the second call is given the first summary, and the chat keeps one row
+    expect(summaryPrompts[0]).toContain("none yet");
+    expect(summaryPrompts[1]).toContain("SUMMARY-1-END");
+    expect(summaryPrompts[2]).toContain("SUMMARY-2-END");
+    expect(summaryPrompts[2]).not.toContain("SUMMARY-1-END");
+    expect(rollups(ctx, chatId)).toEqual([{ text: `Earlier in this chat:\nSUMMARY-${summaries}-END` }]);
+  });
+
+  it("chat B names chat A on A's summary, A keeps its own after many summaries elsewhere, and a deleted chat's summary is not sent", async () => {
+    const { ctx, repo, call } = await app();
+    await call("PUT", "/api/settings", { chat_history_messages: "6" });
+    const project = await call("POST", "/api/projects", { name: "demo", source: "local", path: repo });
+    const pid = project.body.id as number;
+    let prompt = "";
+    let label = "";
+    engineOverride.engine = { run: async (req) => {
+      if (req.prompt.startsWith(SUMMARY_START)) return ok(`SUM-${label}-END`);
+      prompt = req.prompt;
+      return ok("plan", { reply: "Noted.", tasks: [] });
+    }};
+    const talk = async (chatId: number, text: string) => {
+      const before = assistants(ctx, chatId);
+      await call("POST", `/api/chats/${chatId}/messages`, { content: text });
+      await waitFor(() => assistants(ctx, chatId) > before ? true : undefined);
+    };
+    const longChat = async (title: string) => {
+      const c = await call("POST", "/api/chats", { project_id: pid, title });
+      fill(ctx, c.body.id as number, 30);
+      label = title.replace(/\W/g, "");
+      await talk(c.body.id as number, "go on");
+      return c.body.id as number;
+    };
+    const a = await longChat("Alpha plan");
+    ctx.db.prepare("INSERT INTO project_journal (project_id, chat_id, text) VALUES (?, ?, 'KEPT-NOTE-END')").run(pid, a);
+    const b = (await call("POST", "/api/chats", { project_id: pid, title: "Beta" })).body.id as number;
+    await talk(b, "hi");
+    expect(prompt).toContain('Summary of the chat "Alpha plan":\nSUM-Alphaplan-END');
+    expect(prompt).not.toContain("Summary of this chat");
+
+    for (let i = 1; i <= 4; i++) {
+      const other = await call("POST", "/api/chats", { project_id: pid, title: `Elsewhere ${i}` });
+      ctx.db.prepare("INSERT INTO project_journal (project_id, chat_id, text, kind) VALUES (?, ?, ?, 'rollup')").run(pid, other.body.id, `Earlier in this chat:\nELSE-${i}-END`);
+    }
+    await talk(a, "back in A");
+    expect(prompt.match(/ELSE-\d-END/g)).toEqual(["ELSE-2-END", "ELSE-3-END", "ELSE-4-END"]);
+    expect(prompt).toContain("Summary of this chat:\nSUM-Alphaplan-END");
+    expect(rollups(ctx, a)).toHaveLength(1);
+
+    await call("DELETE", `/api/chats/${a}`);
+    expect(ctx.db.prepare("SELECT COUNT(*) AS n FROM project_journal WHERE kind = 'rollup' AND text LIKE '%Alphaplan%'").get()).toEqual({ n: 0 });
+    await talk(b, "after the delete");
+    expect(prompt).not.toContain("Alphaplan");
+    expect(prompt).toContain("KEPT-NOTE-END");
+  });
+
+  it("a decision at the end of a 3000-character message reaches the summary prompt", async () => {
+    const { ctx, repo, call } = await app();
+    await call("PUT", "/api/settings", { chat_history_messages: "6" });
+    const project = await call("POST", "/api/projects", { name: "demo", source: "local", path: repo });
+    const chat = await call("POST", "/api/chats", { project_id: project.body.id });
+    const chatId = chat.body.id as number;
+    ctx.db.prepare("INSERT INTO messages (chat_id, role, content) VALUES (?, 'user', ?)").run(chatId, `${"x".repeat(2900)} DECISION-AT-END: we use Postgres`);
+    fill(ctx, chatId, 20);
+    let summaryPrompt = "";
+    engineOverride.engine = { run: async (req) => {
+      if (req.prompt.startsWith(SUMMARY_START)) { summaryPrompt = req.prompt; return ok("Postgres chosen."); }
+      return ok("plan", { reply: "Noted.", tasks: [] });
+    }};
+    await call("POST", `/api/chats/${chatId}/messages`, { content: "next" });
+    await waitFor(() => assistants(ctx, chatId) >= 1 ? true : undefined);
+    expect(summaryPrompt).toContain("DECISION-AT-END: we use Postgres");
+    expect(summaryPrompt).toContain("characters left out");
+    expect(summaryPrompt.length).toBeLessThan(12_000);
+  });
+
+  it("a spending-limit stop records no failure, and summaries resume when the limit is lifted", async () => {
+    const { ctx, repo, call } = await app();
+    await call("PUT", "/api/settings", { chat_history_messages: "6", budget_day_usd: "0.5" });
+    const project = await call("POST", "/api/projects", { name: "demo", source: "local", path: repo });
+    const chat = await call("POST", "/api/chats", { project_id: project.body.id });
+    const chatId = chat.body.id as number;
+    let summaryCalls = 0;
+    engineOverride.engine = { run: async (req) => {
+      if (req.prompt.startsWith(SUMMARY_START)) { summaryCalls++; return ok("Kept."); }
+      return { ...ok("plan", { reply: "Noted.", tasks: [] }), costUsd: 1 };
+    }};
+    await call("POST", `/api/chats/${chatId}/messages`, { content: "first" });
+    await waitFor(() => assistants(ctx, chatId) >= 1 ? true : undefined);
+    fill(ctx, chatId, 30);
+    await call("POST", `/api/chats/${chatId}/messages`, { content: "over the limit" });
+    await waitFor(() => ctx.db.prepare("SELECT id FROM messages WHERE chat_id = ? AND role = 'event' AND content LIKE 'Planner%'").get(chatId) as { id: number } | undefined);
+    expect(summaryCalls).toBe(0);
+    expect(ctx.db.prepare("SELECT history_rollup_failures AS f, history_rolled_to AS r FROM chats WHERE id = ?").get(chatId)).toEqual({ f: 0, r: 0 });
+    await call("PUT", "/api/settings", { budget_day_usd: "0" });
+    await call("POST", `/api/chats/${chatId}/messages`, { content: "limit lifted" });
+    await waitFor(() => assistants(ctx, chatId) >= 2 ? true : undefined);
+    expect(summaryCalls).toBe(1);
+    expect(rollups(ctx, chatId)).toHaveLength(1);
+  });
+
+  it("a scrum reply with journal notes stores them with the chat and agent", async () => {
+    const { ctx, repo, call } = await app();
+    const project = await call("POST", "/api/projects", { name: "demo", source: "local", path: repo, process: "scrum" });
+    const chat = await call("POST", "/api/chats", { project_id: project.body.id });
+    const chatId = chat.body.id as number;
+    engineOverride.engine = { run: async () => ok("pm", { reply: "Noted.", items: [], journal: ["NOTE-ONE-END", "  ", "NOTE-TWO-END", "c", "d"] }) };
+    await call("POST", `/api/chats/${chatId}/messages`, { content: "we ship in March" });
+    await waitFor(() => assistants(ctx, chatId) >= 1 ? true : undefined);
+    const rows = ctx.db.prepare("SELECT text, agent_id, kind FROM project_journal WHERE chat_id = ? ORDER BY id").all(chatId) as { text: string; agent_id: number; kind: string }[];
+    expect(rows.map((r) => r.text)).toEqual(["NOTE-ONE-END", "NOTE-TWO-END", "c"]);
+    expect(rows.every((r) => r.agent_id > 0 && r.kind === "")).toBe(true);
+    const msg = ctx.db.prepare("SELECT plan FROM messages WHERE chat_id = ? AND role = 'assistant'").get(chatId) as { plan: string };
+    expect(JSON.parse(msg.plan)).toEqual({ journal: ["NOTE-ONE-END", "NOTE-TWO-END", "c"] });
   });
 
   it("uses the configured roll-up agent for the summary", async () => {
@@ -407,14 +598,22 @@ describe("roll-up schedule", () => {
   const quiet: RollupState = { history_rolled_to: 0, history_rollup_failures: 0, history_rollup_anchor: 0 };
   const msgs = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i + 1, role: "user", content: `m${i + 1}` }));
 
-  it("retries a failed roll-up only after half a window, then gives up after three failures", () => {
-    expect(messagesDueForRollup(msgs(7), 6, quiet).map((m) => m.id)).toEqual([1]);
-    // Seven messages, window 6: the first kept message is id 2. A failure anchors there.
-    const once = { history_rolled_to: 0, history_rollup_failures: 1, history_rollup_anchor: 2 };
-    expect(messagesDueForRollup(msgs(8), 6, once)).toEqual([]);
-    expect(messagesDueForRollup(msgs(9), 6, once)).toEqual([]);
-    expect(messagesDueForRollup(msgs(10), 6, once).map((m) => m.id)).toEqual([1, 2, 3, 4]);
-    const gaveUp = { history_rolled_to: 0, history_rollup_failures: 3, history_rollup_anchor: 2 };
-    expect(messagesDueForRollup(msgs(40), 6, gaveUp)).toEqual([]);
+  it("folds the oldest messages once more than a window and a half is new, leaving a window", () => {
+    expect(messagesDueForRollup(msgs(9), 6, quiet)).toEqual([]);
+    expect(messagesDueForRollup(msgs(10), 6, quiet).map((m) => m.id)).toEqual([1, 2, 3, 4]);
+    // messages up to id 4 are already in the summary: 6 are new, nothing is due
+    expect(messagesDueForRollup(msgs(10), 6, { ...quiet, history_rolled_to: 4 })).toEqual([]);
+    expect(messagesDueForRollup(msgs(13), 6, { ...quiet, history_rolled_to: 4 })).toEqual([]);
+    expect(messagesDueForRollup(msgs(14), 6, { ...quiet, history_rolled_to: 4 }).map((m) => m.id)).toEqual([5, 6, 7, 8]);
+  });
+
+  it("retries a failed roll-up after half a window, and after three failures after a whole window", () => {
+    // The failure happened when message 10 was the newest.
+    const once = { history_rolled_to: 0, history_rollup_failures: 1, history_rollup_anchor: 10 };
+    expect(messagesDueForRollup(msgs(12), 6, once)).toEqual([]);
+    expect(messagesDueForRollup(msgs(13), 6, once).map((m) => m.id)).toEqual(Array.from({ length: 7 }, (_, i) => i + 1));
+    const third = { history_rolled_to: 0, history_rollup_failures: 3, history_rollup_anchor: 10 };
+    expect(messagesDueForRollup(msgs(15), 6, third)).toEqual([]);
+    expect(messagesDueForRollup(msgs(16), 6, third).length).toBe(10);
   });
 });

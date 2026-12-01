@@ -11,8 +11,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { STEP_NAMES, newestFirst, stepState } from "./tasks/columns.ts";
 
-const STEPS = ["building", "verifying", "reviewing", "approved", "merged"] as const;
 const ORDER: Record<string, number> = { building: 0, verifying: 0, reviewing: 0, queued: 1, approved: 2, needs_attention: 2, failed: 2, interrupted: 2, cancelled: 2, proposed: 3 };
 
 type TaskGroup = "active" | "attention" | "done" | "released" | "archive";
@@ -57,8 +57,10 @@ export function TaskPanel({ chatId, agents, initialGroup, initialTask, groups }:
     });
   });
 
-  const sorted = useMemo(() => [...tasks].sort((a, b) =>
-    (ORDER[a.status] ?? 4) - (ORDER[b.status] ?? 4) || b.id - a.id), [tasks]);
+  // The tabs of finished tasks list the newest change first; a chat's list keeps its status order.
+  const sorted = useMemo(() => !chatId && (group === "done" || group === "released" || group === "archive")
+    ? newestFirst(tasks)
+    : [...tasks].sort((a, b) => (ORDER[a.status] ?? 4) - (ORDER[b.status] ?? 4) || b.id - a.id), [tasks, chatId, group]);
   const current = sorted.find((t) => t.id === selected) ?? sorted[0];
   const name = (id: number | null) => agents.find((a) => a.id === id)?.name ?? "–";
 
@@ -189,8 +191,6 @@ export function TaskDetail({ task, name, workers, onAction }: { task: Task; name
     finally { setBusy(""); }
   };
 
-  const stepIdx = STEPS.indexOf(task.status as typeof STEPS[number]);
-  const failed = ["failed", "needs_attention", "cancelled", "interrupted"].includes(task.status);
   const paths = parseJson<string[]>(task.paths, []);
   const stoppedWait = waitingFor && ["needs_attention", "failed", "interrupted"].includes(waitingFor.status);
 
@@ -199,8 +199,8 @@ export function TaskDetail({ task, name, workers, onAction }: { task: Task; name
       <div>
         <div className="flex items-center gap-2"><StatusBadge status={task.status} /><span className="font-mono text-xs text-muted-foreground">{task.branch || task.slug}</span></div>
         <h2 className="my-1.5 text-lg font-medium">{task.title}</h2>
-        <div className="flex gap-1" title="build → checks → review → ready → merged">
-          {STEPS.map((s, i) => <div key={s} className={cn("h-1 flex-1 rounded-full bg-border", (stepIdx > i || task.status === "merged") && "bg-success", stepIdx === i && "bg-primary", failed && i === Math.max(0, stepIdx) && "bg-destructive")} />)}
+        <div className="flex gap-1" title="build → checks → review → merge">
+          {stepState(task).map((s, i) => <div key={STEP_NAMES[i]} className={cn("h-1 flex-1 rounded-full bg-border", s === "on" && "bg-success", s === "fail" && "bg-destructive")} />)}
         </div>
       </div>
       {task.status === "queued" && waitingFor && (

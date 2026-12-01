@@ -9,6 +9,7 @@ import { StatusStrip } from "./components/StatusStrip.tsx";
 import { PageHeader } from "./components/PageHeader.tsx";
 import { Modal } from "./components/ui.tsx";
 import { ThemeToggle } from "./components/theme.tsx";
+import { visibleChats } from "./lib/sidebarChats.ts";
 import { SidebarRuns } from "./pages/dataFactory/SidebarRuns.tsx";
 import { LogoMark } from "./office/LogoMark.tsx";
 import { Button } from "@/components/ui/button";
@@ -80,6 +81,7 @@ function Shell({ route, username, demo, onSignOut }: { route: Route; username: s
   const [projects, setProjects] = useState<Project[]>([]);
   const [chats, setChats] = useState<Chat[]>([]);
   const [collapsed, setCollapsed] = useState<Set<number>>(new Set());
+  const [expandedChats, setExpandedChats] = useState<Set<number>>(new Set());
   const [settings, setSettings] = useState<Record<string, string>>({});
   const [ver, setVer] = useState<{ version: string; commit: string } | null>(null);
   const [newChatFor, setNewChatFor] = useState<number | null>(null);
@@ -154,7 +156,8 @@ function Shell({ route, username, demo, onSignOut }: { route: Route; username: s
               <SidebarMenu>
                 {projects.map((p) => {
                   const open = !collapsed.has(p.id);
-                  const pchats = chats.filter((c) => c.project_id === p.id);
+                  const expanded = expandedChats.has(p.id);
+                  const { shown, hasMore } = visibleChats(chats.filter((c) => c.project_id === p.id), activeChat?.id, expanded);
                   return (
                     <Collapsible asChild key={p.id} open={open} onOpenChange={(next) => setCollapsed((s) => { const n = new Set(s); if (next) n.delete(p.id); else n.add(p.id); return n; })}>
                       <SidebarMenuItem>
@@ -197,7 +200,7 @@ function Shell({ route, username, demo, onSignOut }: { route: Route; username: s
                                 <SidebarRuns projectId={p.id} activeRun={route.page === "data-factory" && route.id === p.id && route.tab === "runs" ? route.run : undefined} />
                               </SidebarMenuSubItem>
                             )}
-                            {pchats.map((c) => (
+                            {shown.map((c) => (
                               <SidebarMenuSubItem key={c.id}>
                                 <SidebarMenuSubButton asChild isActive={activeChat?.id === c.id} title={c.title}>
                                   <a href={`#/chat/${c.id}`}>
@@ -207,6 +210,15 @@ function Shell({ route, username, demo, onSignOut }: { route: Route; username: s
                                 </SidebarMenuSubButton>
                               </SidebarMenuSubItem>
                             ))}
+                            {hasMore && (
+                              <SidebarMenuSubItem>
+                                <button type="button" aria-expanded={expanded}
+                                  className="w-full rounded-md px-2 py-1 text-left text-xs text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none"
+                                  onClick={() => setExpandedChats((s) => { const n = new Set(s); if (expanded) n.delete(p.id); else n.add(p.id); return n; })}>
+                                  {expanded ? "View less" : "View all"}
+                                </button>
+                              </SidebarMenuSubItem>
+                            )}
                           </SidebarMenuSub>
                         </CollapsibleContent>
                       </SidebarMenuItem>

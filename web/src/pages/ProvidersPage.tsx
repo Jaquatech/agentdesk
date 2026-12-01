@@ -36,7 +36,7 @@ export function ProvidersPage() {
   };
 
   return (
-    <Page title="Models & keys" purpose="Connect Anthropic, any OpenAI-compatible endpoint, Ollama on this machine, or the Claude CLI. Keys stay encrypted on this computer.">
+    <Page title="Models & keys" purpose="Connect Anthropic, any OpenAI-compatible endpoint, Ollama on this machine, or the Claude CLI.">
       <p className="text-sm text-muted-foreground">
         Only this local server talks to model APIs. Keys are encrypted on this machine with a key file kept outside the database,
         and are never sent back to the browser.

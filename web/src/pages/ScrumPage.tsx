@@ -65,7 +65,7 @@ export function ScrumPage({ projectId, initial }: { projectId: number; initial?:
       <div className="min-h-0 flex-1">
         {shown === "backlog"
           ? <BacklogView data={data} sel={sel} setSel={setSel} reload={reload} />
-          : <PiView key={shown} tab={shown} groups={groups[shown]} data={data} agents={agents} sel={sel} setSel={setSel} reload={reload}
+          : <PiView key={shown} tab={shown} groups={shown === "releases" ? [] : groups[shown]} released={groups.releases} data={data} agents={agents} sel={sel} setSel={setSel} reload={reload}
               onNew={(kind, pi) => setModal({ kind, pi })} />}
       </div>
       {modal && <NameModal kind={modal.kind} projectId={projectId} pis={data.pis.filter((p) => p.status === "active")} pi={modal.pi}

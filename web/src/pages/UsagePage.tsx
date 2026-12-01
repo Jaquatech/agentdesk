@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { kindWords, projectSprint } from "./usage/model.ts";
 
 type Tokens = { tokens_in: number; cache_read: number; cache_write: number; tokens_out: number };
 type Agg = Tokens & { cost_usd: number; runs: number; unpriced: number };
@@ -19,7 +20,7 @@ type Usage = {
   totals: Agg;
   daily: (Agg & { day: string })[];
   byAgent: (Agg & { name: string; role: string })[];
-  byModel: (Agg & { model: string; engine: string })[];
+  byModel: (Agg & { model: string; engine: string; kinds: string })[];
   byProject: (Agg & { name: string })[];
   byKind: (Agg & { kind: string })[];
 };
@@ -68,6 +69,10 @@ export function UsagePage() {
         <Button variant="outline" size="sm" asChild><a href={`/api/usage/export.csv?days=${days}${groupQuery}`}><Download data-icon="inline-start" /> CSV</a></Button>
       </>
     }>
+      <div className="grid gap-3 lg:grid-cols-[2fr_1fr]">
+        <WeekChart />
+        <LimitsCard />
+      </div>
       {t && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Tile label="Cost" value={fmtUsd(t.cost_usd)} sub={t.unpriced ? `${t.unpriced} call${t.unpriced === 1 ? "" : "s"} without a price` : "all calls priced"} warn={!!t.unpriced} />
@@ -79,11 +84,13 @@ export function UsagePage() {
       {usage && <DailyChart daily={usage.daily} days={days} onPick={setOpenDay} picked={openDay} />}
 
       {usage && (
-        <div className="grid gap-3 lg:grid-cols-3">
-          <Breakdown title="By agent" rows={usage.byAgent.map((r) => ({ key: r.name, label: r.name, sub: r.role, ...r }))} total={t!.cost_usd} />
-          <Breakdown title="By model" rows={usage.byModel.map((r) => ({ key: r.model + r.engine, label: r.model, sub: r.engine === "claude-cli" ? "Claude Code" : r.engine, ...r }))} total={t!.cost_usd} />
-          <Breakdown title="By project" rows={usage.byProject.map((r) => ({ key: r.name, label: r.name, ...r }))} total={t!.cost_usd} />
-        </div>
+        <>
+          <ModelTable rows={usage.byModel} total={t!.cost_usd} />
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Breakdown title="By agent" rows={usage.byAgent.map((r) => ({ key: r.name, label: r.name, sub: r.role, ...r }))} total={t!.cost_usd} />
+            <Breakdown title="By project" rows={usage.byProject.map((r) => ({ key: r.name, label: r.name, ...r }))} total={t!.cost_usd} />
+          </div>
+        </>
       )}
 
       <Section title="Daily log" hint="Click a day to see every call.">
@@ -197,6 +204,151 @@ function DailyChart({ daily, days, onPick, picked }: { daily: Usage["daily"]; da
   );
 }
 
+type Bar = { spent: number; limit: number; over: boolean; warn: boolean };
+type Budget = { day: Bar; sprint: Bar | null; sprint_info: { id: number; number: number; name: string } | null };
+type SprintDates = { id: number; status: string; started_at: string | null };
+
+/** A sprint has no planned length in the data, so the projection assumes two working weeks. */
+const SPRINT_DAYS = 10;
+
+/** The last seven days against the daily limit. Always all kinds of work, because the limit counts all of them. */
+function WeekChart() {
+  const week = useLoad<Usage>("/api/usage?days=7");
+  const budget = useLoad<Budget>("/api/budget");
+  const series = useMemo(() => (week.data ? fillDays(week.data.daily, 7) : []), [week.data]);
+  const limit = budget.data?.day.limit ?? 0;
+  const W = 480, H = 200, padL = 8, padR = 8, padT = 22, padB = 24;
+  const max = niceMax(Math.max(limit, ...series.map((d) => d.cost_usd)));
+  const step = (W - padL - padR) / Math.max(1, series.length);
+  const barW = Math.min(40, step - 8);
+  const y = (v: number) => padT + (H - padT - padB) * (1 - v / max);
+  const today = ymd(new Date());
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Last 7 days</CardTitle>
+        <p className="text-xs text-muted-foreground">USD per day, all kinds of work{limit ? " · dashed line is the daily limit" : ""}</p>
+      </CardHeader>
+      <CardContent>
+        <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" role="img"
+          aria-label={`Cost per day for the last 7 days: ${series.map((d) => `${fmtDay(d.day)} ${fmtUsd(d.cost_usd)}`).join(", ")}${limit ? `. Daily limit ${fmtUsd(limit)}` : ""}`}>
+          <line x1={padL} x2={W - padR} y1={H - padB} y2={H - padB} className="stroke-muted-foreground/60" />
+          {series.map((d, i) => {
+            const x = padL + i * step + (step - barW) / 2;
+            const hgt = Math.max(d.runs ? 1.5 : 0, H - padB - y(d.cost_usd));
+            const isToday = d.day === today;
+            return (
+              <g key={d.day}>
+                {hgt > 0 && <rect x={x} y={H - padB - hgt} width={barW} height={hgt} rx={3} className={isToday ? "fill-warm" : "fill-primary"} />}
+                <text x={x + barW / 2} y={H - padB - hgt - 4} textAnchor="middle" className={cn("fill-foreground text-[11px]", isToday && "font-semibold")}>{fmtUsd(d.cost_usd)}</text>
+                <text x={x + barW / 2} y={H - 6} textAnchor="middle" className={cn("fill-muted-foreground text-[11px]", isToday && "fill-foreground font-semibold")}>{isToday ? "Today" : new Date(d.day + "T12:00:00").toLocaleDateString(undefined, { weekday: "short" })}</text>
+              </g>
+            );
+          })}
+          {limit > 0 && (
+            <g>
+              <line x1={padL} x2={W - padR} y1={y(limit)} y2={y(limit)} strokeDasharray="5 4" className="stroke-destructive" strokeWidth={1.5} />
+              <text x={W - padR} y={y(limit) - 4} textAnchor="end" className="fill-destructive text-[11px]">daily limit {fmtUsd(limit)}</text>
+            </g>
+          )}
+        </svg>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Meter({ label, bar }: { label: string; bar: Bar }) {
+  const pct = bar.limit > 0 ? Math.min(100, (bar.spent / bar.limit) * 100) : 0;
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex items-baseline justify-between gap-2 text-sm">
+        <span>{label}</span>
+        <span className="tabular-nums">{bar.limit > 0 ? `${fmtUsd(bar.spent)} of ${fmtUsd(bar.limit)}` : `${fmtUsd(bar.spent)}, no limit set`}</span>
+      </div>
+      {bar.limit > 0 && (
+        <div role="meter" aria-label={`${label} spend`} aria-valuemin={0} aria-valuemax={bar.limit} aria-valuenow={Math.min(bar.spent, bar.limit)}
+          aria-valuetext={`${fmtUsd(bar.spent)} of ${fmtUsd(bar.limit)}${bar.over ? ", limit reached" : bar.warn ? ", near the limit" : ""}`}
+          className="h-2 overflow-hidden rounded-full bg-input dark:bg-muted">
+          <div className={cn("h-full rounded-full", bar.over ? "bg-destructive" : bar.warn ? "bg-warning" : "bg-primary")} style={{ width: `${pct}%` }} />
+        </div>
+      )}
+      {(bar.over || bar.warn) && <span className="text-xs text-muted-foreground">{bar.over ? "Limit reached. Work is paused." : "Near the limit."}</span>}
+    </div>
+  );
+}
+
+function LimitsCard() {
+  const budget = useLoad<Budget>("/api/budget");
+  const [elapsedDays, setElapsedDays] = useState<number | null>(null);
+  const info = budget.data?.sprint_info ?? null;
+  useEffect(() => {
+    if (!info) return;
+    let live = true;
+    (async () => {
+      const projects = await get<{ id: number; process: string }[]>("/api/projects");
+      for (const p of projects.filter((x) => x.process === "scrum")) {
+        const o = await get<{ sprints: SprintDates[] }>(`/api/projects/${p.id}/scrum`);
+        const s = o.sprints.find((x) => x.id === info.id);
+        if (s) {
+          const days = s.status === "active" && s.started_at ? Math.floor((Date.now() - new Date(s.started_at.replace(" ", "T") + "Z").getTime()) / 86_400_000) : null;
+          if (live) setElapsedDays(days);
+          return;
+        }
+      }
+    })().catch(() => {});
+    return () => { live = false; };
+  }, [info]);
+  const b = budget.data;
+  const landing = b?.sprint && info && elapsedDays !== null ? projectSprint(b.sprint.spent, elapsedDays, SPRINT_DAYS) : null;
+  return (
+    <Card>
+      <CardHeader><CardTitle>Limits</CardTitle></CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {!b && <p className="text-sm text-muted-foreground">Loading…</p>}
+        {b && <Meter label="Today" bar={b.day} />}
+        {b?.sprint && info && <Meter label={`Sprint ${info.number}`} bar={b.sprint} />}
+        {b && !b.sprint && <p className="text-sm text-muted-foreground">No active sprint.</p>}
+        {landing !== null && info && <p className="text-sm">At this pace Sprint {info.number} lands at about {fmtUsd(landing)}.</p>}
+        <a href="#/settings" className="text-xs">Change limits in Settings</a>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ModelTable({ rows, total }: { rows: Usage["byModel"]; total: number }) {
+  return (
+    <Card className="py-0">
+      <div className="px-4 pt-3 pb-1 text-sm font-medium">By model</div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Model</TableHead><TableHead>Used for</TableHead><TableHead className="text-right">Calls</TableHead>
+            <TableHead className="text-right">Tokens</TableHead><TableHead className="w-48 text-right">Cost</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.length === 0 && <TableRow><TableCell colSpan={5} className="text-muted-foreground">Nothing yet.</TableCell></TableRow>}
+          {rows.map((r) => {
+            const share = total > 0 ? (r.cost_usd / total) * 100 : 0;
+            return (
+              <TableRow key={r.model + r.engine}>
+                <TableCell><span className="font-mono">{r.model}</span> <span className="text-xs text-muted-foreground">{r.engine === "claude-cli" ? "Claude Code" : r.engine}</span></TableCell>
+                <TableCell className="text-muted-foreground">{kindWords(r.kinds)}</TableCell>
+                <TableCell className="text-right tabular-nums">{r.runs}</TableCell>
+                <TableCell className="text-right tabular-nums">{fmtTokens(totalTokens(r))}</TableCell>
+                <TableCell className="text-right">
+                  <div className="font-medium tabular-nums">{fmtUsd(r.cost_usd)}{r.unpriced ? <ToneBadge tone="wait" title="Calls without a model price">+?</ToneBadge> : null}{total > 0 && <span className="ml-1 text-xs font-normal text-muted-foreground">{Math.round(share)}%</span>}</div>
+                  <div className="mt-1 h-1 overflow-hidden rounded-full bg-input dark:bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${share > 0 ? Math.max(1, share) : 0}%` }} /></div>
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </Card>
+  );
+}
+
 function Breakdown({ title, rows, total }: { title: string; total: number; rows: (Agg & { key: string; label: string; sub?: string })[] }) {
   return (
     <Card className="gap-0 py-0">
@@ -207,7 +359,7 @@ function Breakdown({ title, rows, total }: { title: string; total: number; rows:
           <div className="flex min-w-0 gap-1"><span className="truncate">{r.label}</span>{r.sub && <span className="text-xs text-muted-foreground">{r.sub}</span>}</div>
           <div className="text-xs text-muted-foreground tabular-nums">{r.runs} · {fmtTokens(totalTokens(r))}</div>
           <div className="text-right font-medium tabular-nums">{fmtUsd(r.cost_usd)}{r.unpriced ? <ToneBadge tone="wait" title="Calls without a model price">+?</ToneBadge> : null}</div>
-          <div className="col-span-full h-0.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${total > 0 ? Math.max(1, (r.cost_usd / total) * 100) : 0}%` }} /></div>
+          <div className="col-span-full h-0.5 overflow-hidden rounded-full bg-input dark:bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${total > 0 ? Math.max(1, (r.cost_usd / total) * 100) : 0}%` }} /></div>
         </div>
       ))}
     </Card>

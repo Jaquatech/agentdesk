@@ -19,7 +19,7 @@ import { commandProblem, envFileCandidates, folderOnDisk, suggestSetup, suggestV
 import { validEnvFileName } from "./orchestrator/envFile.ts";
 import { blockingTask } from "./orchestrator/overlap.ts";
 import { taskToMarkdown } from "./taskExport.ts";
-import { applyReleasePage, applyTaskPage, ensureProjectPages, refreshLinks, syncTaskPage } from "./documents.ts";
+import { applyReleasePage, applyTaskPage, ensureProjectPages, projectWikiContext, refreshLinks, syncTaskPage } from "./documents.ts";
 import { appVersion } from "./version.ts";
 import { readThirdParty, repoRoot } from "./licenses.ts";
 import { parseMaxAnswerTokens } from "./answerLimit.ts";
@@ -261,6 +261,12 @@ export function registerRoutes(app: FastifyInstance, db: DB, vault: Vault, orch:
     if (b.data_factory !== undefined) db.prepare("UPDATE projects SET data_factory = ? WHERE id = ?").run(b.data_factory === 1 ? 1 : 0, projectId);
     // Only 0 turns the project wiki off for agents; any other value (including 7) is on.
     if (b.project_wiki !== undefined) db.prepare("UPDATE projects SET project_wiki = ? WHERE id = ?").run(b.project_wiki === 0 || b.project_wiki === "0" ? 0 : 1, projectId);
+    // Messages sent from a chat of this project: empty or 0 = the Settings value, else clamped to 6-40.
+    if (b.chat_history_messages !== undefined) {
+      const raw = String(b.chat_history_messages ?? "").trim();
+      const n = Math.round(Number(raw));
+      db.prepare("UPDATE projects SET chat_history_messages = ? WHERE id = ?").run(!raw || !Number.isFinite(n) || n <= 0 ? 0 : historyWindow(n), projectId);
+    }
   };
   app.post("/api/projects", async (req, reply) => {
     const f = projectFields(req.body as Body);
@@ -338,6 +344,13 @@ export function registerRoutes(app: FastifyInstance, db: DB, vault: Vault, orch:
     FROM documents d LEFT JOIN projects p ON p.id = d.project_id`;
   app.get("/api/documents", async () =>
     db.prepare(`${docRow} ORDER BY d.kind, COALESCE(p.name, ''), d.title`).all());
+  // Size of the index agents get for a project (the same text callAgent builds), for the wiki header.
+  app.get("/api/projects/:id/wiki-index", async (req, reply) => {
+    const projectId = id((req.params as Body).id);
+    if (!db.prepare("SELECT id FROM projects WHERE id = ?").get(projectId)) return bad(reply, "No such project", 404);
+    const stats = db.prepare("SELECT COUNT(*) AS pages, MAX(updated_at) AS updated_at FROM documents WHERE project_id = ?").get(projectId) as { pages: number; updated_at: string | null };
+    return { chars: projectWikiContext(db, projectId).length, pages: stats.pages, updated_at: stats.updated_at };
+  });
   app.get("/api/documents/:id", async (req, reply) => {
     const row = db.prepare(`${docRow} WHERE d.id = ?`).get(id((req.params as Body).id));
     if (!row) return bad(reply, "No such document", 404);
@@ -431,6 +444,8 @@ export function registerRoutes(app: FastifyInstance, db: DB, vault: Vault, orch:
     return { ok: true };
   });
   app.delete("/api/chats/:id", async (req) => {
+    // A summary belongs to its chat; deliberate notes stay.
+    db.prepare("DELETE FROM project_journal WHERE chat_id = ? AND kind = 'rollup'").run(id((req.params as Body).id));
     db.prepare("DELETE FROM chats WHERE id = ?").run(id((req.params as Body).id));
     deleteChatFiles(dataDir, id((req.params as Body).id));
     return { ok: true };

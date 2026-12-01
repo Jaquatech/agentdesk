@@ -3,6 +3,7 @@ import { FileText, Plus } from "lucide-react";
 import { useLiveEvents, useLoad } from "../api.ts";
 import { go } from "../App.tsx";
 import { Page } from "../components/page.tsx";
+import { ContextColumn } from "../components/documents/ContextColumn.tsx";
 import { DocRow } from "../components/documents/DocRow.tsx";
 import { DocView } from "../components/documents/DocView.tsx";
 import { NewDocument } from "../components/documents/NewDocument.tsx";
@@ -32,9 +33,9 @@ export function DocumentsPage({ id, builtin }: { id?: number; builtin?: string }
   }, [selected]);
 
   return (
-    <Page title={<><FileText className="mr-2 inline size-6" /> Documents</>} purpose="General guides every agent can read in every project: how to code, test, design and pick models here. Agents never change them; you can." actions={<Button onClick={() => setCreating(true)}><Plus data-icon="inline-start" /> New page</Button>} bleed>
-      <div className="grid h-full min-h-0 grid-cols-1 md:grid-cols-[minmax(260px,340px)_1fr]">
-        <div className="min-h-0 overflow-auto border-r">
+    <Page title={<><FileText className="mr-2 inline size-6" /> Documents</>} purpose="General guides every agent can read in every project: how to code, test, design and pick models here. Agents never change them; you can." facts={[{ value: String(general.length), label: "guides" }, { value: "read-only", label: "for agents" }]} actions={<Button onClick={() => setCreating(true)}><Plus data-icon="inline-start" /> New page</Button>} bleed>
+      <div className="grid h-full min-h-0 grid-cols-1 grid-rows-[auto_minmax(0,1fr)] min-[1100px]:grid-cols-[280px_minmax(0,1fr)] min-[1100px]:grid-rows-1 min-[1300px]:grid-cols-[280px_minmax(0,1fr)_260px]">
+        <div className="max-h-64 min-h-0 overflow-auto border-b min-[1100px]:max-h-none min-[1100px]:border-r min-[1100px]:border-b-0">
           <div className="px-4 pt-3 pb-1 text-xs font-medium text-muted-foreground">General</div>
           {general.map((d) => <DocRow key={d.id} doc={d} active={d.id === selected} onOpen={() => go(`documents/${d.id}`)} />)}
         </div>
@@ -49,6 +50,7 @@ export function DocumentsPage({ id, builtin }: { id?: number; builtin?: string }
           )}
           {doc && doc.id === selected && <DocView key={doc.id} doc={doc} onChanged={() => { reload(); reloadDoc(); }} onDeleted={() => go("documents")} />}
         </div>
+        <ContextColumn doc={doc && doc.id === selected ? doc : null} />
       </div>
       {creating && <NewDocument onClose={() => setCreating(false)} onSaved={(created) => { setCreating(false); reload(); go(`documents/${created.id}`); }} />}
     </Page>

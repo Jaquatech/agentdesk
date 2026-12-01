@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { type Item, type Overview, type Sel, STEP, same, SIZES } from "./model.ts";
 import { UsageLine } from "./UsageLine.tsx";
+import { withBox } from "../../lib/taskList.tsx";
 
 export function BacklogView({ data, sel, setSel, reload }: { data: Overview; sel: Sel | null; setSel: (s: Sel | null) => void; reload: () => void }) {
   const [showClosed, setShowClosed] = useState(false);
@@ -171,7 +172,7 @@ function ItemEditor({ item, onChanged }: { item: Item; onChanged: () => void }) 
       {locked && <p className="text-xs text-muted-foreground">This item is in a sprint or done: its text is fixed. Follow it under Current PI.</p>}
       {item.error && <Card className="ring-destructive"><CardContent><b className="text-destructive">Problem</b><div className="markdown"><Markdown>{item.error}</Markdown></div></CardContent></Card>}
       {item.story && <details open><summary className="cursor-pointer"><b>User story</b></summary><div className="markdown"><Markdown>{item.story}</Markdown></div></details>}
-      {item.acceptance && <details open><summary className="cursor-pointer"><b>Acceptance criteria</b></summary><div className="markdown"><Markdown>{item.acceptance}</Markdown></div></details>}
+      {item.acceptance && <details open><summary className="cursor-pointer"><b>Acceptance criteria</b></summary><div className="markdown"><Markdown components={{ li: ({ children }) => <li>{withBox(children)}</li> }}>{item.acceptance}</Markdown></div></details>}
       {item.tech_notes && <details open><summary className="cursor-pointer"><b>Technical notes</b></summary><div className="markdown"><Markdown>{item.tech_notes}</Markdown></div></details>}
       {item.request && <details><summary className="cursor-pointer"><b>In the business owner's words</b></summary><div className="markdown"><Markdown>{item.request}</Markdown></div></details>}
     </div>

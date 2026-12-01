@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import type { DB } from "../db.ts";
-import { getSettings, historyWindow, json } from "../db.ts";
+import { getSettings, json } from "../db.ts";
 import { pickAgent, pickPlanner, teamAgents, teamOfChat, team } from "../teams.ts";
 import type { Scrum } from "../scrum.ts";
 import { overBudget } from "../budget.ts";
@@ -26,7 +26,7 @@ import { setupProblem } from "../verifyHelp.ts";
 import { DEFAULT_WORKER_TOOLS } from "../engines/types.ts";
 import { PLAN_TOOL, REVIEW_TOOL, NOTES_TOOL, ROLE_TEMPLATES, WIKI_LINE, PLAN_WIKI_LINES, NEXT_STEP_LINE, withoutWikiWrites, withoutWikiField, buildWorkerPrompt, buildReviewPrompt } from "./prompts.ts";
 import { applyWikiWrites, projectWikiContext, readWikiPage, searchWikiPages, syncTaskPage, type WikiWrite } from "../documents.ts";
-import { clipRollup, formatJournal, journalLines, recentTurns, recordRollupFailure, recordRollupSuccess, rollupAnchor, rollupBatch, rollupPrompt, type ChatTurn } from "../chatHistory.ts";
+import { chatWindow, clipRollup, currentSummary, formatJournal, journalLines, recordRollupFailure, rollupAnchor, rollupBatch, rollupPrompt, storeSummary, windowTurns, type ChatTurn } from "../chatHistory.ts";
 
 export type TaskRow = {
   id: number; chat_id: number; project_id: number; message_id: number | null; slug: string; title: string;
@@ -328,39 +328,35 @@ export class Orchestrator {
   // ---------- planning ----------
 
   /**
-   * Last `chat_history_messages` of a chat. When older messages have fallen out, one agent writes a
-   * three-line journal note for that stretch (once per window, not on every message) before the window is read.
-   * Settings `rollup_agent_id` names that agent; otherwise it is the planner. A failed call is recorded and
-   * not tried again until the window has slid by half a window. After three failures the chat stops trying.
-   * A roll-up never fails the chat.
+   * The messages of a chat a call sends (`windowTurns`). Before that, when more than a window and a half of messages
+   * are newer than the chat's summary, one agent folds the oldest into the chat's single running summary (a
+   * journal row of kind `rollup`) until a window is left. At most one call per reply; none when a spending limit
+   * is reached (nothing is counted then). Settings `rollup_agent_id` names the agent; otherwise it is the planner.
+   * A failed call is recorded and tried again after half a window of new messages (a whole window after three
+   * failures); the old summary stays. A roll-up never fails the chat.
    */
   async prepareHistory(chatId: number, planner: AgentRow): Promise<ChatTurn[]> {
     const chat = this.db.prepare("SELECT project_id FROM chats WHERE id = ?").get(chatId) as { project_id: number } | undefined;
     if (!chat) return [];
     const settings = getSettings(this.db);
-    const window = historyWindow(settings.chat_history_messages);
+    const window = chatWindow(this.db, chatId);
     const dropped = rollupBatch(this.db, chatId, window);
-    if (dropped.length) {
+    if (dropped.length && !overBudget(this.db)) {
       const project = this.project(chat.project_id);
       const taken = clipRollup(dropped);
       const raw = String(settings.rollup_agent_id ?? "").trim();
       const picked = Math.round(Number(raw));
       const writer = raw && Number.isInteger(picked) && picked > 0 ? (this.agent(picked) ?? planner) : planner;
-      const anchor = rollupAnchor(this.db, chatId, window);
+      const anchor = rollupAnchor(this.db, chatId);
       let failed = false;
       try {
         const result = await this.callAgent({
           agent: writer, kind: "rollup", chatId, projectId: project.id, cwd: project.path,
-          prompt: rollupPrompt(taken), mode: "read", wiki: "none",
+          prompt: rollupPrompt(taken, currentSummary(this.db, chatId)), mode: "read", wiki: "none",
         });
-        const lines = (result.summary || "").split(/\r?\n/).map((s) => s.replace(/^[-*]\s*/, "").trim()).filter(Boolean).slice(0, 3);
+        const lines = (result.summary || "").split(/\r?\n/).map((s) => s.replace(/^[-*]\s*/, "").trim()).filter(Boolean);
         if (result.ok && lines.length) {
-          const text = `Earlier in this chat:\n${lines.join("\n")}`.slice(0, 800);
-          this.db.transaction(() => {
-            this.db.prepare("INSERT INTO project_journal (project_id, chat_id, agent_id, text, kind) VALUES (?, ?, ?, ?, 'rollup')")
-              .run(project.id, chatId, writer.id, text);
-            recordRollupSuccess(this.db, chatId, taken[taken.length - 1].id);
-          })();
+          storeSummary(this.db, { projectId: project.id, chatId, agentId: writer.id, lines, rolledTo: taken[taken.length - 1].id });
         } else failed = true;
       } catch {
         failed = true;
@@ -369,7 +365,7 @@ export class Orchestrator {
         try { recordRollupFailure(this.db, chatId, anchor); } catch { /* a roll-up must not fail the chat */ }
       }
     }
-    return recentTurns(this.db, chatId, window);
+    return windowTurns(this.db, chatId, window);
   }
 
   isPlanning(chatId: number) {
@@ -410,7 +406,7 @@ export class Orchestrator {
         FROM tasks t JOIN chats c ON c.id = t.chat_id LEFT JOIN agents a ON a.id = t.worker_id
         WHERE t.project_id = ? ORDER BY t.id DESC LIMIT 30`).all(chat.project_id) as ProjectTask[]).reverse();
       const allSlugs = (this.db.prepare("SELECT slug FROM tasks WHERE project_id = ?").all(chat.project_id) as { slug: string }[]).map((t) => t.slug);
-      const journal = journalLines(this.db, chat.project_id);
+      const journal = journalLines(this.db, chat.project_id, chatId);
       const RETRYABLE = ["failed", "needs_attention", "interrupted", "cancelled"];
       const describe = (t: ProjectTask) => `- ${t.slug} [${t.status}] "${t.title}" (developer ${t.worker ?? "any"}${t.chat_id === chatId ? ", this chat" : `, chat "${t.chat}"`})` +
         (t.error && RETRYABLE.includes(t.status) ? ` — ${t.error.split("\n")[0].slice(0, 160)}` : "");

@@ -7,7 +7,7 @@
 /* Theme from shadcn preset b1a09SuFE: stone surfaces, amber primary, blue charts. Dark is the default (class on html). */
 :root {
   color-scheme: light;
-  --background: #eef0f6;
+  --background: #e3e6ef;
   --foreground: #161a2b;
   --card: #ffffff;
   --card-foreground: #161a2b;
@@ -15,34 +15,34 @@
   --popover-foreground: #161a2b;
   --primary: #e08a00;
   /* The brand color as text: --primary is a fill and too light to read as text on the light theme. */
-  --primary-text: #8a5200;
+  --primary-text: #744400;
   --primary-foreground: #3a2400;
-  --secondary: #e2e5ee;
+  --secondary: #d8dce9;
   --secondary-foreground: #161a2b;
-  --muted: #f6f7fb;
-  --muted-foreground: #5b6380;
-  --accent: #e2e5ee;
+  --muted: #eceef5;
+  --muted-foreground: #3f4763;
+  --accent: #d8dce9;
   --accent-foreground: #161a2b;
   /* Darker than the dark theme's coral: shadcn uses destructive as text too. */
-  --destructive: #c62f22;
-  --border: #e2e5ee;
-  --input: #d3d8e5;
+  --destructive: #a8261b;
+  --border: #b4bbd1;
+  --input: #9aa2bd;
   --ring: #e08a00;
   --chart-1: #ffb23f;
   --chart-2: #34d3b4;
   --chart-3: #7aa7ff;
   --chart-4: #b48cff;
   --chart-5: #9aa3bd;
-  --sidebar: #f6f7fb;
+  --sidebar: #f4f5fa;
   --sidebar-foreground: #161a2b;
   --sidebar-primary: #e08a00;
   --sidebar-primary-foreground: #3a2400;
-  --sidebar-accent: #e2e5ee;
+  --sidebar-accent: #d8dce9;
   --sidebar-accent-foreground: #161a2b;
-  --sidebar-border: #e2e5ee;
+  --sidebar-border: #b4bbd1;
   --sidebar-ring: #e08a00;
-  --success: #1f7a3a;
-  --warning: #9a6700;
+  --success: #145c2a;
+  --warning: #6f4a00;
   --warm: #b8860b;
   /* Fills, borders and dots only; never text in the light theme. */
   --live: #34d3b4;
@@ -287,15 +287,13 @@
 /* The canvas fills the stage out of flow, so its pixel size never feeds back into the stage size. */
 .office-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .office-stage { position: relative; min-height: 0; overflow: hidden; }
+/* The room buttons follow the app theme (RoomButtons, shadcn); only the strip around them is set here. */
 .office-tabs {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
   padding: 8px 12px;
-  background: #1c2320;
-  border-bottom: 1px solid #313b36;
+  background: var(--card);
+  color: var(--foreground);
+  border-bottom: 1px solid var(--border);
 }
-.office-wrap .btn[aria-pressed="true"] { background: #2f6f6a; border-color: #5fb3aa; color: #fff; }
 .office-wrap .btn:focus-visible { outline: 2px solid #9fd3ff; outline-offset: 2px; }
 .office-empty {
   position: absolute;

@@ -127,7 +127,7 @@ export class Scrum {
       const project = this.project(chat.project_id);
       await ensureProjectCheckout(project);
       const history = await this.orch.prepareHistory(chatId, pm);
-      const journal = formatJournal(journalLines(this.db, project.id));
+      const journal = formatJournal(journalLines(this.db, project.id, chatId));
       // The latest message's files go to the model, the same way as a plain chat. Earlier ones are only named.
       const latestUser = [...history].reverse().find((m) => m.role === "user");
       const attachments = await this.orch.promptAttachments(chatId, pm, history);
@@ -171,7 +171,12 @@ Answer briefly. Use the business owner's words.`;
       }
       const created = this.addItems(project.id, rawItems, chatId);
       for (const i of created) made.push(`item **${i.title}**`);
-      this.orch.postMessage(chatId, "assistant", String(out.reply ?? "").trim() || (made.length ? "Done." : "Noted."), pm.id);
+      const notes = (Array.isArray((out as { journal?: unknown }).journal) ? (out as { journal: unknown[] }).journal : [])
+        .map((n) => String(n).trim().slice(0, 400)).filter(Boolean).slice(0, 3);
+      for (const n of notes) {
+        this.db.prepare("INSERT INTO project_journal (project_id, chat_id, agent_id, text) VALUES (?, ?, ?, ?)").run(project.id, chatId, pm.id, n);
+      }
+      this.orch.postMessage(chatId, "assistant", String(out.reply ?? "").trim() || (made.length ? "Done." : "Noted."), pm.id, notes.length ? { journal: notes } : undefined);
       if (made.length) this.orch.postMessage(chatId, "event", `Created ${made.join(", ")}.${created.length ? " The architect and a developer refine the new items next." : ""}`);
     } catch (err) {
       this.orch.postMessage(chatId, "event", `Product manager could not answer: ${(err as Error).message}`);
@@ -343,7 +348,7 @@ ${WIKI_LINE} Put page updates in \`wiki\`.`, ESTIMATE_TOOL, "job");
         set({ points, ...(points === 13 ? { error: `Estimated 13 points: too big for one task. Split it into smaller items. ${String((r.output as { reason?: unknown }).reason ?? "")}`.trim() } : {}) });
       }
       set({ status: "ready", step: "" });
-      this.say(project.id, item.chat_id, `Backlog item **${item.title}** is ready: ${item.points} point${item.points === 1 ? "" : "s"}.${item.points === 13 ? " That is too big for a sprint task; split it." : " Set its priority on the Backlog page."}`);
+      this.say(project.id, item.chat_id, `Backlog item **${item.title}** is ready: ${item.points} point${item.points === 1 ? "" : "s"}.${item.points === 13 ? " That is too big for a sprint task; split it." : " Set its priority on the Backlog & PIs page."}`);
     } catch (err) {
       set({ status: "error", error: String((err as Error).message ?? err).slice(0, 600) });
       this.say(project.id, item.chat_id, `Refining **${item.title}** stopped: ${item.error}`);

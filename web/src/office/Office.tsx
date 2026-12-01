@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { RoomButtons } from "../components/RoomButtons.tsx";
 import { get, parseJson, useLiveEvents, type Activity, type Agent, type AgentState } from "../api.ts";
 import { lookFor, type Look } from "./palette.ts";
 import { layoutFromSettings } from "./settings.ts";
@@ -110,14 +111,7 @@ export function Office({ chatId }: { chatId?: number }) {
 
   return (
     <div className="office-wrap">
-      <div className="office-tabs" role="group" aria-label="Rooms">
-        <button type="button" className="btn small" aria-pressed={focus === null} onClick={() => showRoom(null)}>Whole office</button>
-        {rooms.map((r) => (
-          <button key={r.id} type="button" className="btn small" aria-pressed={focus === r.id} onClick={() => showRoom(r.id)}>
-            <span aria-hidden="true">{r.icon}</span> {r.name}
-          </button>
-        ))}
-      </div>
+      <RoomButtons className="office-tabs" rooms={rooms} value={focus} onChange={showRoom} />
       <div className="office-stage">
         <canvas ref={canvasRef} className="office-canvas" aria-label="Office view of the agents" />
         {agents.length === 0 && data && (

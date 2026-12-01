@@ -10,7 +10,8 @@ export function Page({ title, purpose, facts, actions, children, width = "narrow
   facts?: { value: string; label: string }[];
   actions?: ReactNode;
   children: ReactNode;
-  width?: "narrow" | "wide" | "full";
+  /** `start`: full width, content begins at the left (Agents & teams). */
+  width?: "narrow" | "wide" | "full" | "start";
   /** Fill the body edge to edge (split views). */
   bleed?: boolean;
 }) {
@@ -23,6 +24,7 @@ export function Page({ title, purpose, facts, actions, children, width = "narrow
           bleed ? "h-full min-h-0" : "p-6",
           !bleed && width === "narrow" && "mx-auto w-full max-w-4xl",
           !bleed && width === "wide" && "mx-auto w-full max-w-6xl",
+          !bleed && width === "full" && "min-h-full",
         )}>
           {children}
         </div>

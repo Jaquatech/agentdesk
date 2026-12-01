@@ -7,7 +7,8 @@ import { ModelGuide } from "../../pages/ModelGuidePage.tsx";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import type { Doc } from "./model.ts";
+import { localTime } from "../../pages/dataFactory/localTime.ts";
+import { WIKI_SECTIONS, type Doc } from "./model.ts";
 
 /** One page with Edit and Delete, its links and backlinks. `onChanged` reloads lists; `onDeleted` decides what opens next. */
 export function DocView({ doc, onChanged, onDeleted }: { doc: Doc; onChanged: () => void; onDeleted: () => void }) {
@@ -32,8 +33,9 @@ export function DocView({ doc, onChanged, onDeleted }: { doc: Doc; onChanged: ()
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="secondary">{doc.kind === "project" ? doc.project_name ?? "Project" : "General"}</Badge>
+        <Badge variant="secondary">{doc.kind === "project" ? WIKI_SECTIONS.find((s) => s.id === (doc.section || doc.slot))?.label ?? doc.project_name ?? "Project" : "General"}</Badge>
         {doc.builtin && <Badge variant="outline">Guide</Badge>}
+        <span className="text-xs text-muted-foreground">Updated {localTime(doc.updated_at)}</span>
         {doc.task_id && <a className="text-xs" href={`#/tasks?task=${doc.task_id}`}>Open task</a>}
         {doc.sprint_id && doc.project_id && <a className="text-xs" href={`#/scrum/${doc.project_id}?tab=releases&sprint=${doc.sprint_id}`}>Open sprint</a>}
         <div className="ml-auto flex gap-2">
