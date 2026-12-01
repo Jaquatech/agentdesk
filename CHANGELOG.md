@@ -26,7 +26,6 @@
 
 - Tables, task lists, strikethrough and bare links in chat messages, task summaries, reviews, specs, release notes and wiki pages now render as such. Before, a table an agent wrote showed up as one run-on paragraph. Wide tables scroll sideways inside the message.
 - Planner and product-manager answers start with what they need from you, ask questions as a numbered list with their default and status, and keep tables for comparisons (about 50 tokens more per call).
-
 - Data factory: the Models step shows how each model did on this project's own judged runs ("pass 84%" in the list, "Pass rate here" in the model), the Judge button says what judging will cost ("Judge run 3 · about $0.04"), a judge from the same family as a tested model gets a warning above the button, and the report has a quality-against-cost chart (inline SVG with a text table for screen readers) when two or more models were judged.
 - Project wiki and Documents share one three-column layout: page list, the page (with its section and update time) and a context column (links to the sprint or task, pages that link here, who may change a General guide). The wiki header shows the page count, the last update and about how many tokens the wiki index sent to agents takes (`GET /api/projects/:id/wiki-index`).
 - Spend & limits opens with the last 7 days against the daily limit and a Limits box (today and the active sprint, with where the sprint lands at this pace). By model is now a table with a "Used for" column and each model's share of the cost.
