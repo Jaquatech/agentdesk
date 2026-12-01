@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- The architect's technical notes are no longer cut silently at 8000 characters. Up to 40000 are stored whole; longer notes are cut with a visible "Cut off" line and a chat message, and saving longer notes by hand is refused with the length. The task export and run transcripts keep the longer text (60000 characters). Notes over 8000 characters add up to about 8000 tokens to the estimate, build and review prompts.
+- Saving a task's wiki page no longer empties the task's spec, summary or review when they contain `## ` headings of their own (every Scrum task spec does). Only the page's own headings end a section.
 - Stop works on every task that has not merged, also one that shows "building" with nothing running behind it, and a run that never returns after Stop no longer keeps the developer busy or blocks Retry (its slot is freed after 15 seconds). A stopped run cannot change its task afterwards, and a task whose run crashes while handling an error now ends as failed instead of staying stuck.
 - Stopping the only task of a sprint no longer completes the sprint and offers Release. A sprint finishes by itself only when every task merged; a stopped task counts like a failed one, and the Scrum page says "has N stopped task(s). Retry them, or close the sprint." **Close sprint** works as before.
 - Security: the development tool library `cross-spawn` is updated to 7.1.2 (a Windows command injection in older versions, GHSA-ghv9-86vm-4v8m). The app itself does not ship it.

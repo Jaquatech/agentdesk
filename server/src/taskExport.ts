@@ -14,7 +14,7 @@ const fence = (s: string) => `\`\`\`\n${s.replace(/```/g, "'''")}\n\`\`\``;
 export function stepToMarkdown(e: TranscriptEntry): string {
   switch (e.kind) {
     case "instructions": return `<details><summary>Instructions (${(e.text ?? "").length} characters)</summary>\n\n${fence(cut(e.text ?? "", 6000))}\n\n</details>`;
-    case "prompt": return `<details><summary>Task sent to the agent (${(e.text ?? "").length} characters)</summary>\n\n${fence(cut(e.text ?? "", 8000))}\n\n</details>`;
+    case "prompt": return `<details><summary>Task sent to the agent (${(e.text ?? "").length} characters)</summary>\n\n${fence(cut(e.text ?? "", 60_000))}\n\n</details>`;
     case "thinking": return "";
     case "model": return e.text ? `**Agent:** ${cut(e.text, 4000)}` : "";
     case "note": return `*${cut(e.text ?? "", 1000)}*`;
@@ -54,7 +54,7 @@ export function taskToMarkdown(db: DB, taskId: number): string | null {
   if (t.feedback) out.push("", "## Feedback for the next round", "", cut(t.feedback, 4000));
   if (t.summary) out.push("", "## Developer's summary", "", cut(t.summary, 6000));
   if (t.review) out.push("", `## Review${t.verdict ? ` (${t.verdict})` : ""}`, "", cut(t.review, 6000));
-  if (t.spec) out.push("", "## Spec", "", cut(t.spec, 8000));
+  if (t.spec) out.push("", "## Spec", "", cut(t.spec, 60_000));
 
   const runs = db.prepare(`SELECT r.*, a.name AS agent FROM runs r LEFT JOIN agents a ON a.id = r.agent_id WHERE r.task_id = ? ORDER BY r.id`).all(taskId) as RunExportRow[];
   out.push("", "## Activity", "");

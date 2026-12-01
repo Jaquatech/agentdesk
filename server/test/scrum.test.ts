@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { buildApp } from "../src/index.ts";
 import { seedDocuments } from "../src/documents.ts";
+import { TECH_NOTES_MAX } from "../src/scrum.ts";
 import { engineOverride } from "../src/providers/index.ts";
 import type { EngineRequest, EngineResult } from "../src/engines/types.ts";
 
@@ -37,6 +38,8 @@ describe("scrum", () => {
   let call: (method: string, url: string, payload?: unknown) => Promise<any>;
   const points: Record<string, number> = { "Add alpha": 5, "Add beta": 5 };
   const seen: string[] = [];
+  let notesOverride: string | undefined;
+  let sessionCookie = "";
 
   const script = (req: EngineRequest): EngineResult => {
     const tool = req.output?.name ?? req.agent.role;
@@ -47,7 +50,7 @@ describe("scrum", () => {
         { title: "Add beta", story: "As an owner I want beta", acceptance: "- [ ] beta exists" },
       ] });
     }
-    if (tool === "submit_architecture") return ok("a", { tech_notes: "Write src/<name>.txt", paths: ["src/"] });
+    if (tool === "submit_architecture") return ok("a", { tech_notes: notesOverride ?? "Write src/<name>.txt", paths: ["src/"] });
     if (tool === "submit_estimate") {
       const title = /^## (.+)$/m.exec(req.prompt)?.[1] ?? "";
       return ok("e", { points: points[title], reason: "because" });
@@ -68,10 +71,12 @@ describe("scrum", () => {
     data = mkdtempSync(join(tmpdir(), "ad-data-"));
     repo = gitRepo();
     seen.length = 0;
+    notesOverride = undefined;
     engineOverride.engine = { run: async (req) => script(req) };
     ctx = await buildApp({ dataDir: data });
     const setup = await ctx.app.inject({ method: "POST", url: "/api/auth/setup", headers: { host: "localhost" }, payload: { username: "jan", password: "password123" } });
     const cookie = String(setup.headers["set-cookie"]).split(";")[0];
+    sessionCookie = cookie;
     call = async (method, url, payload) => (await ctx.app.inject({ method: method as any, url, payload: payload as any, headers: { cookie, host: "localhost" } })).json();
     const secret = await call("POST", "/api/secrets", { name: "key", value: "sk-test-1234567890" });
     const prov = await call("POST", "/api/providers", { name: "Anthropic", kind: "anthropic", secret_id: secret.id, default_model: "m" });
@@ -159,6 +164,43 @@ describe("scrum", () => {
     expect(Object.keys(u.by_kind).sort()).toEqual(["build", "notes", "refine", "review", "security"]);
     expect(u.cost).toBeGreaterThan(0);
     expect(after.unplanned.by_kind.backlog.runs).toBeGreaterThan(0); // the PM's chat answer belongs to no sprint
+  });
+
+  async function refineOne(notes: string) {
+    notesOverride = notes;
+    const project = await call("POST", "/api/projects", { name: "demo", source: "local", path: repo });
+    await call("PUT", `/api/projects/${project.id}/scrum/settings`, { process: "scrum" });
+    const chat = await call("POST", "/api/chats", { project_id: project.id });
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "We need alpha and beta" });
+    const items = await waitFor(() => {
+      const rows = ctx.db.prepare("SELECT * FROM backlog_items ORDER BY id").all() as any[];
+      return rows.length === 2 && rows.every((r) => r.status === "ready") ? rows : undefined;
+    });
+    return { project, chat, items };
+  }
+
+  it("stores long architect notes whole and gives them to the task", async () => {
+    const notes = "n".repeat(13000);
+    const { project, items } = await refineOne(notes);
+    expect(items[0].tech_notes).toBe(notes);
+    const sprint = await call("POST", `/api/projects/${project.id}/sprints`, { name: "First", goal: "alpha" });
+    await call("POST", `/api/sprints/${sprint.id}/start`, {});
+    const task = await waitFor(() => ctx.db.prepare("SELECT spec FROM tasks ORDER BY id").get() as { spec: string } | undefined);
+    expect(task.spec).toContain(notes);
+  });
+
+  it("cuts notes over the limit, says so in the chat, and refuses a longer edit", async () => {
+    const { chat, items } = await refineOne("n".repeat(41000));
+    const stored = items[0].tech_notes as string;
+    expect(stored.length).toBeLessThanOrEqual(TECH_NOTES_MAX);
+    expect(stored).toContain("> **Cut off:** these notes were 41000 characters; only the first part is kept (limit 40000).");
+    const said = ctx.db.prepare("SELECT content FROM messages WHERE chat_id = ?").all(chat.id) as { content: string }[];
+    expect(said.some((m) => m.content.includes("were too long (41000 characters) and were cut to 40000."))).toBe(true);
+
+    const res = await ctx.app.inject({ method: "PUT", url: `/api/backlog/${items[0].id}`, payload: { tech_notes: "x".repeat(41000) }, headers: { host: "localhost", cookie: sessionCookie } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toBe("Technical notes are 41000 characters; the limit is 40000. Shorten them and save again.");
+    expect((ctx.db.prepare("SELECT tech_notes FROM backlog_items WHERE id = ?").get(items[0].id) as { tech_notes: string }).tech_notes).toBe(stored);
   });
 
   it("closing a sprint sends unfinished items back to the backlog", async () => {

@@ -27,7 +27,8 @@ import {
  *
  * PIs are optional: a goal that groups sprints, so notes and token usage roll up.
  */
-export type ItemStatus = "refining" | "ready" | "in_sprint" | "done" | "dropped" | "error";
+export const TECH_NOTES_MAX = 40_000;
+export type ItemStatus ="refining" | "ready" | "in_sprint" | "done" | "dropped" | "error";
 export type Item = {
   id: number; project_id: number; sprint_id: number | null; chat_id: number | null; title: string; request: string; story: string;
   acceptance: string; tech_notes: string; paths: string; worker: string; points: number | null; priority: number; status: ItemStatus;
@@ -323,8 +324,15 @@ The developer is a cheaper model: be exact. List the folders/files the work may 
 You are read-only for files. Overview, Architecture and Setup are written out in your instructions. Use read_wiki for any other page. ${WIKI_LINE} Put page updates in \`wiki\`.`, ARCHITECT_TOOL, "job");
         if (!r.ok || !r.output) throw new Error(`Architect ${arch.name}: ${r.error ?? "no notes returned"}`);
         const named = devs.find((d) => d.name.toLowerCase() === String(r.output!.worker ?? "").toLowerCase());
+        let notes = String(r.output.tech_notes ?? "");
+        if (notes.length > TECH_NOTES_MAX) {
+          const total = notes.length;
+          const ending = `\n\n> **Cut off:** these notes were ${total} characters; only the first part is kept (limit ${TECH_NOTES_MAX}).`;
+          notes = notes.slice(0, TECH_NOTES_MAX - ending.length) + ending;
+          this.say(project.id, item.chat_id, `The technical notes for **${item.title}** were too long (${total} characters) and were cut to ${TECH_NOTES_MAX}.`);
+        }
         set({
-          tech_notes: String(r.output.tech_notes ?? "").slice(0, 8000),
+          tech_notes: notes,
           paths: JSON.stringify(Array.isArray(r.output.paths) ? r.output.paths.map(String).slice(0, 30) : []),
           worker: named?.name ?? "",
         });
@@ -376,6 +384,9 @@ ${WIKI_LINE} Put page updates in \`wiki\`.`, ESTIMATE_TOOL, "job");
   updateItem(itemId: number, b: Record<string, unknown>) {
     const i = this.item(itemId);
     if (["in_sprint", "done"].includes(i.status)) throw new Failure("This item is in a sprint; its text is fixed");
+    if (b.tech_notes !== undefined && String(b.tech_notes).length > TECH_NOTES_MAX) {
+      throw new Failure(`Technical notes are ${String(b.tech_notes).length} characters; the limit is ${TECH_NOTES_MAX}. Shorten them and save again.`);
+    }
     const text = (k: keyof Item, max: number) => (b[k] === undefined ? i[k] : String(b[k]).slice(0, max));
     let points = i.points;
     if (b.points !== undefined) {
@@ -385,7 +396,7 @@ ${WIKI_LINE} Put page updates in \`wiki\`.`, ESTIMATE_TOOL, "job");
     const dropped = b.status === "dropped";
     // Editing an estimate or the notes by hand makes a refining or errored item ready again when nothing is missing.
     this.db.prepare(`UPDATE backlog_items SET title = ?, story = ?, acceptance = ?, tech_notes = ?, points = ?, paths = ?, status = ?, error = ?, updated_at = datetime('now') WHERE id = ?`)
-      .run(String(text("title", 120)).trim() || i.title, text("story", 4000), text("acceptance", 4000), text("tech_notes", 8000), points,
+      .run(String(text("title", 120)).trim() || i.title, text("story", 4000), text("acceptance", 4000), text("tech_notes", TECH_NOTES_MAX), points,
         b.paths !== undefined ? JSON.stringify((Array.isArray(b.paths) ? b.paths : String(b.paths).split(/\r?\n/)).map((x: unknown) => String(x).trim()).filter(Boolean)) : i.paths,
         dropped ? "dropped" : i.status, points === 13 ? i.error : points !== i.points ? "" : i.error, itemId);
     this.changed(i.project_id);

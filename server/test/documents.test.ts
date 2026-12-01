@@ -146,3 +146,35 @@ describe("documents", () => {
     await app.close();
   });
 });
+
+describe("task page saving", () => {
+  it("keeps level-2 headings inside the spec, summary and review", async () => {
+    const ctx = await buildApp({ dataDir: mkdtempSync(join(tmpdir(), "ad-docs-")) });
+    const setup = await ctx.app.inject({ method: "POST", url: "/api/auth/setup", headers: { host: "localhost" }, payload: { username: "jan", password: "password123" } });
+    const cookie = String(setup.headers["set-cookie"]).split(";")[0];
+    const put = async (id: number, payload: object) => (await ctx.app.inject({ method: "PUT", url: `/api/documents/${id}`, payload, headers: { cookie, host: "localhost" } })).statusCode;
+    const projectId = Number(ctx.db.prepare("INSERT INTO projects (name, source, path) VALUES ('P', 'local', ?)").run(mkdtempSync(join(tmpdir(), "ad-docs-proj-"))).lastInsertRowid);
+    const chatId = Number(ctx.db.prepare("INSERT INTO chats (project_id, title) VALUES (?, 'C')").run(projectId).lastInsertRowid);
+    const spec = "## Backlog item #1: x\nStory.\n\n## Scope\nOnly src/.";
+    const summary = "Did it.\n\n## What changed\n- a file";
+    const review = "Looks fine.\n\n## Notes\nNone.";
+    const taskId = Number(ctx.db.prepare("INSERT INTO tasks (chat_id, project_id, slug, title, spec, summary, review, verdict) VALUES (?, ?, 't', 'T', ?, ?, ?, 'approve')").run(chatId, projectId, spec, summary, review).lastInsertRowid);
+    seedDocuments(ctx.db);
+    const doc = ctx.db.prepare("SELECT id, title, body FROM documents WHERE task_id = ?").get(taskId) as { id: number; title: string; body: string };
+    const row = () => ctx.db.prepare("SELECT spec, summary, review, verdict FROM tasks WHERE id = ?").get(taskId) as { spec: string; summary: string; review: string; verdict: string };
+
+    expect(await put(doc.id, { title: doc.title, body: doc.body })).toBe(200);
+    expect(row()).toMatchObject({ spec, summary, review, verdict: "approve" });
+
+    expect(await put(doc.id, { title: doc.title, body: doc.body.replace("Story.", "Edited story.") })).toBe(200);
+    expect(row().spec).toBe(spec.replace("Story.", "Edited story."));
+    expect(row().summary).toBe(summary);
+
+    const noSummary = `## Spec\n\n${spec}\n\n## Review\r\n\r\nApproved.\r\n\r\n${review}\r\n`;
+    expect(await put(doc.id, { title: doc.title, body: noSummary })).toBe(200);
+    expect(row().summary).toBe(summary);
+    expect(row().spec).toBe(spec);
+    expect(row().review).toBe(review);
+    await ctx.app.close();
+  });
+});
