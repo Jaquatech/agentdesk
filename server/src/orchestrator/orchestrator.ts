@@ -67,6 +67,19 @@ export class Orchestrator {
     this.liveSteps.set(runId, list);
     bus.publish({ type: "step", taskId, runId, entry });
   }
+  /** What each task is doing right now, for the task view. Memory only. */
+  private phases = new Map<number, { text: string; since: number }>();
+
+  phaseOf(taskId: number) {
+    return this.phases.get(taskId) ?? null;
+  }
+
+  setPhase(taskId: number, text: string | null) {
+    const phase = text ? { text: text.slice(0, 160), since: Date.now() } : null;
+    if (phase) this.phases.set(taskId, phase);
+    else if (!this.phases.delete(taskId)) return;
+    bus.publish({ type: "phase", taskId, phase });
+  }
   private tickTimer?: NodeJS.Timeout;
   /** Scrum: backlog, sprints and releases. Set by the app; a project on the Scrum process is handed to it. */
   scrum?: Scrum;
@@ -244,6 +257,7 @@ export class Orchestrator {
     });
     const lines: string[] = [];
     this.db.prepare("UPDATE runs SET prompt_chars = ? WHERE id = ?").run(system.length + prompt.length, runId);
+    if (o.taskId) bus.publish({ type: "run", taskId: o.taskId, runId });
     this.busyAgents.add(o.agent.id);
     this.activity(o.agent.id, o.kind === "review" ? "reviewing" : "thinking", o.kind, o.taskId, o.chatId);
     const attachmentChat = o.chatId;
@@ -272,11 +286,13 @@ export class Orchestrator {
       if (o.taskId) {
         this.db.prepare("UPDATE tasks SET cost_usd = cost_usd + ?, tokens = tokens + ? WHERE id = ?")
           .run(result.costUsd ?? 0, result.tokensIn + result.cacheRead + result.cacheWrite + result.tokensOut, o.taskId);
+        bus.publish({ type: "run", taskId: o.taskId, runId });
       }
       return result;
     } catch (err) {
       const r: EngineResult = { ok: false, summary: "", turns: 0, costUsd: null, tokensIn: 0, cacheRead: 0, cacheWrite: 0, tokensOut: 0, seconds: 0, error: String((err as Error).message ?? err) };
       this.endRun(runId, r, lines);
+      if (o.taskId) bus.publish({ type: "run", taskId: o.taskId, runId });
       return r;
     } finally {
       this.busyAgents.delete(o.agent.id);
@@ -608,6 +624,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
     this.running.delete(taskId);
     this.releases.delete(taskId);
     this.busyAgents.delete(workerId);
+    this.setPhase(taskId, null);
     if (this.stopped) return;
     if (sprintId) void this.scrum?.settle(sprintId);
     this.tick();
@@ -638,6 +655,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
     const t = this.task(taskId);
     if (ctrl) {
       ctrl.abort();
+      this.setPhase(taskId, null);
       // A run that never returns after Stop must not keep the developer busy or block Retry.
       const release = this.releases.get(taskId);
       if (release) setTimeout(release, this.stopGraceMs).unref();
@@ -691,13 +709,17 @@ ${PLAN_WIKI_LINES.slice(1)}`;
     const update = (fields: Partial<TaskRow>) => signal.aborted ? this.task(taskId) : this.updateTask(taskId, fields);
     const say = (text: string, agentId?: number) => { if (!signal.aborted) this.postMessage(t.chat_id, "event", text, agentId); };
 
+    const phase = (text: string) => { if (!signal.aborted) this.setPhase(taskId, text); };
+
     try {
+      phase("Preparing the branch");
       await ensureProjectCheckout(project);
       // A sprint task starts from, is reviewed against and merges into its sprint branch.
       const sprint = t.sprint_id ? this.db.prepare("SELECT * FROM sprints WHERE id = ?").get(t.sprint_id) as { id: number; branch: string; number: number } | undefined : undefined;
       const { wt, branch } = await ensureWorktree(project, join(this.dataDir, "worktrees"), t.slug, false, sprint?.branch);
       if (signal.aborted) return;
       t = update({ branch, worktree: wt, status: "building" });
+      phase("Bringing the branch up to date");
       if (sprint) await syncBranch(wt, sprint.branch);
       else {
         // ensureWorktree fetched just now, so origin/<base> is current.
@@ -708,6 +730,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
       }
 
       for (const cmd of setup) {
+        phase(`Running setup: ${cmd}`);
         this.log(taskId, `$ ${cmd}`);
         const r = await runCommandLine(cmd, shell, { cwd: wt, timeoutMs: 20 * 60_000, signal, onLine: (l) => this.log(taskId, l) });
         if (r.code !== 0) throw new Error(`Setup failed: ${cmd}\n${tail(r.stderr || r.stdout, 15)}`);
@@ -724,6 +747,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         const prompt = buildWorkerPrompt({ title: t.title, spec: t.spec, branch, round, feedback, paths, verify, afterBuild, envForChecks: !!project.checks_env_file });
         // With an env file for checks the developer is told not to run them, so they are not pre-approved.
         const ownCommands = project.checks_env_file ? undefined : { commands: verify, shell };
+        phase(`Waiting for ${worker.name} to finish the build`);
         const built = await this.callAgent({ agent: worker, kind: "build", chatId: t.chat_id, taskId, round, cwd: wt, prompt, mode: "write", signal, wiki: "job", ownCommands });
         if (signal.aborted) return;
         if (!built.ok) throw new Error(`${worker.name} did not finish: ${built.error ?? "unknown error"}`);
@@ -731,12 +755,14 @@ ${PLAN_WIKI_LINES.slice(1)}`;
 
         // The project's after-build commands (e.g. a lockfile refresh developers are not allowed to run): their changes are committed with the round.
         for (const cmd of afterBuild) {
+          phase(`Running after-build: ${cmd}`);
           this.log(taskId, `$ ${cmd}`);
           const r = await runCommandLine(cmd, shell, { cwd: wt, timeoutMs: 20 * 60_000, signal, onLine: (l) => this.log(taskId, l) });
           if (signal.aborted) return;
           if (r.code !== 0) throw new Error(`After-build command failed: ${cmd}\n${tail(r.stderr || r.stdout, 15)}`);
         }
 
+        phase("Committing the changes");
         const commit = await commitChanges(wt, `${t.title}${round ? ` (round ${round + 1})` : ""}\n\n${built.summary.slice(0, 2000)}`, paths);
         if (signal.aborted) return;
         if (commit.outside.length) {
@@ -758,6 +784,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         update({ status: "verifying" });
         this.activity(worker.id, "waiting", "running checks", taskId, t.chat_id);
         let failure = "", setupIssue: string | undefined;
+        if (verify.length) phase("Running the checks");
         if (verify.length) ({ failure, setupProblem: setupIssue } = await this.runChecks(taskId, t.chat_id, worker, round, verify, shell, wt, signal, project));
         this.activity(worker.id, "idle");
         if (signal.aborted) return;
@@ -791,6 +818,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         const diffStat = await diffAgainstBase(wt, base);
         if (signal.aborted) return;
         const specs = t.spec + (feedback ? `\n\n### Round ${round + 1} feedback\n${feedback}` : "");
+        phase(`Waiting for ${reviewer.name} to finish the review`);
         const reviewed = await this.callAgent({
           agent: reviewer, kind: "review", chatId: t.chat_id, taskId, round, cwd: wt, mode: "read", output: REVIEW_TOOL, signal,
           prompt: buildReviewPrompt({ title: t.title, specs, branch, base, diffStat, verify }),
@@ -959,9 +987,13 @@ ${PLAN_WIKI_LINES.slice(1)}`;
 
   private async finishApproved(project: ProjectRow, t: TaskRow, wt: string, branch: string, summary: string, review: string, sprintId?: number, signal?: AbortSignal) {
     if (signal?.aborted) return;
-    if (sprintId) return this.mergeIntoSprint(project, t, sprintId, summary);
+    if (sprintId) {
+      this.setPhase(t.id, "Merging into the sprint branch");
+      return this.mergeIntoSprint(project, t, sprintId, summary);
+    }
     let pr = t.pr_url;
     if (getSettings(this.db).push_and_pr === "true" && process.env.AGENTDESK_DEMO !== "1") {
+      this.setPhase(t.id, "Pushing and opening the pull request");
       try {
         const body = `${summary}\n\n---\n**Review**\n\n${review}\n\nCost $${t.cost_usd.toFixed(2)} · ${(t.tokens / 1e6).toFixed(1)}M tokens`;
         pr = pr ? (await prComment(project, wt, branch, body), pr) : await pushAndOpenPr(project, wt, branch, t.title, body);
@@ -1045,7 +1077,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         if (!ctrl.signal.aborted) this.updateTask(id, { status: "approved" });
         this.postMessage(task.chat_id, "event", `Bringing **${task.title}** up to date failed: ${(err as Error).message}`);
       } finally {
-        if (this.running.get(id) === ctrl) this.running.delete(id);
+        if (this.running.get(id) === ctrl) { this.running.delete(id); this.setPhase(id, null); }
       }
       if (!this.stopped) this.tick();
     }
@@ -1054,6 +1086,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
   private async refreshTask(project: ProjectRow, t: TaskRow, merged: TaskRow, base: string, signal: AbortSignal) {
     const say = (text: string) => this.postMessage(t.chat_id, "event", text);
     this.updateTask(t.id, { status: "verifying" });
+    this.setPhase(t.id, "Bringing the approved task up to date");
     const before = await headSha(t.worktree, false);
     const putBack = () => git(t.worktree, "reset", "--keep", before);
     const r = await mergeBaseInto(t.worktree, base);

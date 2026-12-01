@@ -64,7 +64,7 @@ export type TranscriptEntry = {
   isError?: boolean;
   /** model turn duration and tokens */
   ms?: number;
-  tokens?: { in: number; out: number; cacheRead?: number };
+  tokens?: { in: number; out: number; cacheRead?: number; cacheWrite?: number };
 };
 
 export type EngineResult = {
