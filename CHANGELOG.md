@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- Light theme with more contrast: a darker page background, borders, input edges and muted text, visible card outlines, task board columns and spend meters, and darker brand, error, success and warning text. Every destructive button now has the softer dark background the agent Delete button had; the rest of the dark theme is unchanged. The light accessibility scans now really run in the light theme.
+- Light theme with more contrast: a darker page background, borders, input edges and muted text, visible card outlines, task board columns and spend meters, and darker brand, error, success and warning text, and inactive tabs are darker in the light theme. Every destructive button now has the softer dark background the agent Delete button had; the rest of the dark theme is unchanged. The light accessibility scans now really run in the light theme.
 
 ### Added
 
