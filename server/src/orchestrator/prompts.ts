@@ -83,6 +83,9 @@ export const IMAGE_NOTES_FIELD = {
   },
 };
 
+// How a chat answer is laid out for a person reading it (both chat tools). 217 characters, about 50 tokens per planner or product-manager call.
+export const REPLY_STYLE = " Lead with one line on what you need from the reader, if anything. Ask questions as a numbered list, each with your default and its status. Use a table only to compare items across the same columns, at most 4 columns.";
+
 export const PLAN_TOOL: ToolDef = {
   name: "submit_plan",
   description: "your answer to the user and the tasks to run (tasks may be empty when no code change is needed)",
@@ -90,7 +93,7 @@ export const PLAN_TOOL: ToolDef = {
     type: "object",
     required: ["reply", "tasks"],
     properties: {
-      reply: { type: "string", description: "Markdown answer shown in the chat: what you found and what the tasks do." },
+      reply: { type: "string", description: "Markdown answer shown in the chat: what you found and what the tasks do." + REPLY_STYLE },
       tasks: {
         type: "array",
         items: {
@@ -202,7 +205,7 @@ export const SCRUM_TOOL: ToolDef = {
     type: "object",
     required: ["reply", "items"],
     properties: {
-      reply: { type: "string", description: "Markdown answer shown in the chat. When you review the backlog, the review goes here." },
+      reply: { type: "string", description: "Markdown answer shown in the chat. When you review the backlog, the review goes here." + REPLY_STYLE },
       items: {
         type: "array",
         description: "New backlog items for what the business owner asked for. Empty when they only asked a question or for a review.",

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import Markdown from "react-markdown";
+import Markdown from "../Markdown.tsx";
 import { del, put } from "../../api.ts";
 import { Field } from "../ui.tsx";
 import { NoFillInput } from "../inputs.tsx";

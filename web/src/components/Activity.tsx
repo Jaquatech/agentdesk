@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import Markdown from "react-markdown";
+import Markdown from "./Markdown.tsx";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { get, useLiveEvents, type Run } from "../api.ts";
 import { StatusBadge, ToneBadge, money } from "./ui.tsx";

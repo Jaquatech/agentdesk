@@ -1,6 +1,6 @@
 import { agentLabel } from "../lib/agentLabel.ts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Markdown from "react-markdown";
+import Markdown from "../components/Markdown.tsx";
 import { Check as CheckIcon, Circle, Copy, Download, ExternalLink, GitMerge, RotateCcw, Square, Trash2, X } from "lucide-react";
 import { get, post, parseJson, useLiveEvents, type Agent, type Check, type Run, type Task, type TaskChecks } from "../api.ts";
 import { StatusBadge, ToneBadge, money, ago } from "../components/ui.tsx";
