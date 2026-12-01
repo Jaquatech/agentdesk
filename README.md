@@ -34,7 +34,7 @@ Each choice below has a reason; the file or doc with the detail is linked.
 - **Split roles and a gate.** A planner splits the work, developers build, and a reviewer approves or sends fix rounds (their number is a setting). A commit is made only if the changes stay inside the task's allowed paths, and the project's verify commands must pass. Why: no single agent both writes and judges its own work.
 - **Allowed paths and a command allow-list.** A task may change only its own paths. Commands outside the agent's allow-list need your approval; an agent set not to ask has them refused ([tools.ts](server/src/engines/tools.ts)).
 - **Spending limits.** A daily limit and a per-sprint limit stop new calls once reached. Only finished calls count, so one call in progress can go a little over ([budget.ts](server/src/budget.ts)).
-- **Lean context.** A chat reply sends only the last 16 messages (6 to 40 in Settings). In a project, the project journal and an index of wiki pages go in each call; pages are read on demand with `read_wiki` and `search_wiki` ([chatHistory.ts](server/src/chatHistory.ts), [documents.ts](server/src/documents.ts)).
+- **Lean context.** A chat reply sends only the newest 10 messages (6 to 40, in Settings or per project); older ones live on as a short running summary of the chat. In a project, the project journal and an index of wiki pages go in each call; pages are read on demand with `read_wiki` and `search_wiki` ([chatHistory.ts](server/src/chatHistory.ts), [documents.ts](server/src/documents.ts)).
 - **Attachments read once and in parts.** An uploaded file is converted once to a Markdown copy, the first part goes into the prompt, and `read_attachment` reads the rest on request. An image is described once in a note, and later messages use the note instead of the image ([attachmentMarkdown.ts](server/src/attachmentMarkdown.ts)).
 - **Max answer tokens per agent.** Each agent has its own limit on how long one reply may be (default 32 000) ([apiLoop.ts](server/src/engines/apiLoop.ts)).
 - **Costs shown.** Each task shows its cost, the chat header shows tokens used and a rough size of the last prompt, Usage breaks cost down by day, agent, model and project (a "Kind of work" filter limits it to coding tasks, planning and chat, or Data factory runs and judging), and each sprint shows its spend. Why: you can see what a choice costs before you change it ([usage.ts](server/src/usage.ts)).
@@ -200,11 +200,11 @@ Then restart the server (Ctrl+C, `npm start`). The database updates itself on st
    Fix the project setting and press Retry.
 6. Start a chat in the project. The planner answers and proposes tasks; press **Start N tasks** (or turn on "Run plans
    right away" in Settings).
-   Each reply sends only the last **16** messages of that chat. Change it under Settings → **Messages sent from a chat**
-   (from 6 to 40). A smaller number costs fewer tokens. The project journal, the wiki index and the task list are included
+   Each reply sends the newest **10** messages of that chat (a few more just before older ones are folded into the summary). Change it under Settings → **Messages sent from a chat**
+   (from 6 to 40), or per project with the same field in the project form. A smaller number costs fewer tokens. The project journal, the wiki index and the task list are included
    every time, so a new chat starts without old messages and still knows the project. The New chat dialog says what carries
-   over before the chat is created. Messages that fall out of the window are summarized in three lines into the journal,
-   once per window, not on every message. Settings → **Agent for chat summaries**, next to that window, can hand the three-line note to a smaller model. Leave it empty and the planner writes it. A small model is enough.
+   over before the chat is created. Messages that leave the window are folded into one short running summary of that chat (8 lines at most),
+   about every half window of new messages, so nothing said in a chat silently drops out. Other chats of the project see the newest summaries of up to three chats, named by chat; deleting a chat deletes its summary. Settings → **Agent for chat summaries**, next to that window, can hand the summary to a smaller model. Leave it empty and the planner writes it. A small model is enough.
    The chat header shows the tokens used in that chat and a rough size of the last prompt.
 
 For a quick look without any keys, use `npm run demo`: no calls are made. The first demo start adds a fictional startup, Red Dust Gadgets (gadgets for a Mars mission): a team called Mission Control (Nova plans, Orbit and Comet build, Sentinel reviews), a small git project in `data-demo/` with a Scrum backlog, one released sprint and one active sprint (so every task tab, Releases, Documents and Usage have content), and a demo provider whose Test button always answers OK.

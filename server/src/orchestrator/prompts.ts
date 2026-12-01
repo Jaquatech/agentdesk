@@ -224,6 +224,10 @@ export const SCRUM_TOOL: ToolDef = {
         type: "object", description: "Only when asked to create a sprint (it is planned, not started).",
         properties: { name: { type: "string" }, goal: { type: "string" } },
       },
+      journal: {
+        type: "array", items: { type: "string" },
+        description: "0-3 short notes for later chats in this project: decisions, findings, state (not a summary of this reply)",
+      },
       wiki: WIKI_FIELD,
       image_notes: IMAGE_NOTES_FIELD,
     },
