@@ -307,8 +307,10 @@ you set the priority (▲▼)
   branch (tasks outside a sprint, and tasks of a released sprint). *Archive* = cancelled with nothing left to retry.
 - **Token use per sprint** (sprint detail, PI detail): tokens and cost by kind of work (product manager, refinement, development, QA,
   security, release notes). Refinement of an item counts for the sprint it went into; work before that shows as "not in any sprint yet".
-- **Stopped tasks.** If a task stops (failed, needs attention, a conflict with other work in the sprint branch), retry it from Running
-  tasks, or **Close sprint** to send unfinished items back to the backlog.
+- **Stopped tasks.** If a task stops (failed, needs attention, stopped by you with **Stop**, a conflict with other work in the sprint
+  branch), retry it from Running tasks, or **Close sprint** to send unfinished items back to the backlog. A sprint completes by itself
+  only when every task has merged; with stopped tasks it stays active and says "has N stopped tasks". **Stop** works on any task that
+  has not merged, even one that shows *building* with nothing running, and frees the developer after 15 seconds at most.
 - Release needs the project folder on the base branch and clean (like a local merge). If pushing is refused (protected branch), the merge
   stays local and the message says so.
 
