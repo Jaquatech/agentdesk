@@ -11,6 +11,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
+import { mergeEntries, runStatus, type Entry, type Phase, type RunStatus } from "../lib/runStatus.ts";
+import { useNow } from "../lib/useNow.ts";
 import { STEP_NAMES, newestFirst, stepState } from "./tasks/columns.ts";
 
 const ORDER: Record<string, number> = { building: 0, verifying: 0, reviewing: 0, queued: 1, approved: 2, needs_attention: 2, failed: 2, interrupted: 2, cancelled: 2, proposed: 3 };
@@ -171,6 +173,45 @@ function CheckRow({ check, runId, running, waiting }: { check: Check; runId: num
   );
 }
 
+/** The steps of the task's running run: its stored part from /api/runs/:id plus the live `step` events, as the activity list gets them. */
+function useRunEntries(taskId: number, runId: number | null): Entry[] {
+  const [state, setState] = useState<{ runId: number | null; fetched: Entry[] | null; live: Entry[] }>({ runId: null, fetched: null, live: [] });
+  useLiveEvents((e) => {
+    if (e.type !== "step" || e.taskId !== taskId || e.runId !== runId) return;
+    setState((s) => (s.runId === runId ? { ...s, live: [...s.live, e.entry as Entry] } : { runId, fetched: null, live: [e.entry as Entry] }));
+  });
+  useEffect(() => {
+    if (runId === null) return;
+    let stale = false;
+    get<{ transcript: Entry[] }>(`/api/runs/${runId}`).then((d) => { if (!stale) setState((s) => ({ runId, fetched: d.transcript, live: s.runId === runId ? s.live : [] })); }).catch(() => {});
+    return () => { stale = true; };
+  }, [runId]);
+  return useMemo(() => (state.runId === runId ? mergeEntries(state.fetched ?? [], state.live) : []), [state, runId]);
+}
+
+function StatusBox({ status }: { status: RunStatus }) {
+  const { phase, run, stalled } = status;
+  return (
+    <section aria-label="Latest status">
+      <Card className={cn("shrink-0", stalled && "ring-destructive")}>
+        <CardContent className="flex flex-col gap-1.5 text-sm">
+          <b>Latest status</b>
+          {phase && <div>{phase.text} <span className="text-muted-foreground">for {phase.for}</span></div>}
+          {run && (
+            <>
+              <div className="text-xs text-muted-foreground">{run.agent} · {run.label} · started {run.started}</div>
+              {run.message ? <p className="line-clamp-3 whitespace-pre-wrap" title={run.message}>{run.message}</p> : <p className="text-muted-foreground">Waiting for the first answer</p>}
+              {run.tool && <div className="truncate font-mono text-xs" title={run.tool}>Last tool: {run.tool}</div>}
+              {run.updated && <div className="text-xs text-muted-foreground">Updated {run.updated} ago</div>}
+            </>
+          )}
+          {stalled && <p className="text-destructive">Nothing is running behind this task. Press Stop, then Retry.</p>}
+        </CardContent>
+      </Card>
+    </section>
+  );
+}
+
 export function TaskDetail({ task, name, workers, onAction }: { task: Task; name: (id: number | null) => string; workers: Agent[]; onAction: () => void }) {
   const [runs, setRuns] = useState<Run[]>([]);
   const [busy, setBusy] = useState("");
@@ -178,9 +219,30 @@ export function TaskDetail({ task, name, workers, onAction }: { task: Task; name
 
   const [checks, setChecks] = useState<TaskChecks | null>(null);
   const [waitingFor, setWaitingFor] = useState<{ id: number; title: string; status: string; worker: string } | null>(null);
-  const loadRuns = useCallback(() => get<{ runs: Run[]; checks: TaskChecks; waiting_for: typeof waitingFor }>(`/api/tasks/${task.id}`).then((d) => { setRuns(d.runs); setChecks(d.checks); setWaitingFor(d.waiting_for ?? null); }), [task.id]);
+  const [phase, setPhase] = useState<Phase | null>(null);
+  const [live, setLive] = useState<{ tokens: number; cost_usd: number | null } | null>(null);
+  // When a load first showed neither a phase nor a running run (null while there is one); the "nothing is running" warning waits 10 s from there.
+  const [quietSince, setQuietSince] = useState<number | null>(null);
+  const loadRuns = useCallback(() => get<{ runs: Run[]; checks: TaskChecks; waiting_for: typeof waitingFor; phase: Phase | null; live: { tokens: number; cost_usd: number | null } | null }>(`/api/tasks/${task.id}`).then((d) => {
+    setRuns(d.runs); setChecks(d.checks); setWaitingFor(d.waiting_for ?? null); setPhase(d.phase ?? null); setLive(d.live ?? null);
+    const quiet = !d.phase && !d.runs.some((r) => r.status === "running");
+    setQuietSince((s) => (quiet ? s ?? Date.now() : null));
+  }), [task.id]);
   useEffect(() => { loadRuns(); }, [loadRuns, task.status, task.round]);
-  useLiveEvents((e) => { if (e.type === "task" && task.status === "queued" && e.chatId === task.chat_id && e.task.id !== task.id) loadRuns(); });
+  useLiveEvents((e) => {
+    if (e.type === "task" && task.status === "queued" && e.chatId === task.chat_id && e.task.id !== task.id) loadRuns();
+    else if (e.type === "phase" && e.taskId === task.id) { setPhase(e.phase); if (e.phase) setQuietSince(null); else loadRuns(); }
+    else if (e.type === "run" && e.taskId === task.id) loadRuns();
+    else if (e.type === "step" && e.taskId === task.id && (e.entry as Entry).kind === "model") loadRuns();
+  });
+
+  const now = useNow();
+  const runningRun = runs.filter((r) => r.status === "running").at(-1);
+  const entries = useRunEntries(task.id, runningRun?.id ?? null);
+  const working = ["building", "verifying", "reviewing"].includes(task.status);
+  const status = working ? runStatus({ phase, runs, entries, now, quietSince, agentName: name }) : null;
+  const cost = (task.cost_usd ?? 0) + (live?.cost_usd ?? 0);
+  const tokens = task.tokens + (live?.tokens ?? 0);
 
   const [retryWorker, setRetryWorker] = useState("");
   const act = async (action: string, body: Record<string, unknown> = {}) => {
@@ -215,8 +277,8 @@ export function TaskDetail({ task, name, workers, onAction }: { task: Task; name
         <span>Developer <b className="font-medium text-foreground">{name(task.worker_id)}</b></span>
         <span>Reviewer <b className="font-medium text-foreground">{name(task.reviewer_id)}</b></span>
         <span>Round <b className="font-medium text-foreground">{task.round + 1}</b></span>
-        <span>Cost <b className="font-medium text-foreground">{money(task.cost_usd)}</b></span>
-        <span>Tokens <b className="font-medium text-foreground">{(task.tokens / 1e6).toFixed(2)}M</b></span>
+        <span title={live ? "Includes the running build so far" : undefined}>Cost <b className="font-medium text-foreground">{money(cost)}</b></span>
+        <span title={live ? "Includes the running build so far" : undefined}>Tokens <b className="font-medium text-foreground">{(tokens / 1e6).toFixed(2)}M</b></span>
         {task.commit_sha && <span>Commit <b className="font-mono font-medium text-foreground">{task.commit_sha}</b></span>}
         {checks && checks.items.length > 0 && (() => { const v = checksView(checks, ["proposed", "queued", "building"].includes(task.status)); return (
           <span>Checks <a href="#/tasks" title="Show the checks" onClick={(e) => { e.preventDefault(); document.getElementById("task-checks")?.scrollIntoView({ behavior: "smooth", block: "nearest" }); }}><b className={v.tone === "bad" ? "text-destructive" : v.tone === "good" ? "text-success" : "text-foreground"}>{v.summary}</b></a></span>
@@ -241,6 +303,7 @@ export function TaskDetail({ task, name, workers, onAction }: { task: Task; name
         {["failed", "needs_attention", "cancelled", "interrupted", "approved"].includes(task.status) && task.worktree && <Button variant="destructive" disabled={!!busy} onClick={() => act("discard")}><Trash2 data-icon="inline-start" /> Discard branch</Button>}
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
+      {status && <StatusBox status={status} />}
       {checks && checks.items.length > 0 && <ChecksPanel checks={checks} waiting={["proposed", "queued", "building"].includes(task.status)} />}
       {task.error && <Card className="ring-destructive"><CardContent><b className="text-destructive">Problem</b><div className="markdown"><Markdown>{task.error}</Markdown></div></CardContent></Card>}
       {task.summary && <details open><summary className="cursor-pointer"><b>Developer's summary</b></summary><div className="markdown"><Markdown>{task.summary}</Markdown></div></details>}

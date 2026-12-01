@@ -5,36 +5,14 @@ import { get, useLiveEvents, type Run } from "../api.ts";
 import { StatusBadge, ToneBadge, money } from "./ui.tsx";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Spinner } from "@/components/ui/spinner";
+import { FINISH, clockTime, describe, formatDuration, runLabels, startLabel, type Entry } from "../lib/runStatus.ts";
+import { utcMillis } from "../lib/localTime.ts";
+import { useNow } from "../lib/useNow.ts";
 import { cn } from "@/lib/utils";
 
-export type Entry = {
-  t: number; kind: "instructions" | "prompt" | "thinking" | "model" | "tool" | "note" | "error";
-  text?: string; tool?: string; input?: unknown; output?: string; isError?: boolean; ms?: number;
-  tokens?: { in: number; out: number; cacheRead?: number };
-};
+export type { Entry };
 
 const secs = (ms: number) => `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`;
-const FINISH = new Set(["finish", "submit_plan", "submit_review", "submit_notes"]);
-const RUN_LABEL: Record<string, string> = {
-  build: "Build", review: "Review", checks: "Checks", plan: "Plan", notes: "Notes",
-  backlog: "Product manager", refine: "Refinement", security: "Security review",
-};
-
-function describe(e: Entry): string {
-  const i = (e.input ?? {}) as Record<string, unknown>;
-  const file = String(i.path ?? i.file_path ?? "").split(/[\\/]/).slice(-3).join("/");
-  switch (e.tool) {
-    case "read_file": case "Read": return `Read ${file}`;
-    case "write_file": case "Write": return `Write ${file}`;
-    case "edit_file": case "Edit": case "MultiEdit": return `Edit ${file}`;
-    case "list_files": case "LS": return `List ${file || "."}${i.glob ? ` ${i.glob}` : ""}`;
-    case "Glob": return `Find ${i.pattern ?? ""}`;
-    case "search": case "Grep": return `Search "${i.pattern ?? ""}"`;
-    case "run_command": case "Bash": return `$ ${i.command ?? ""}`;
-    case "command": return `$ ${typeof e.input === "string" ? e.input : ""}`;
-    default: return FINISH.has(e.tool ?? "") ? "Finished" : e.tool ?? "tool";
-  }
-}
 
 type Group = { kind: "tools"; items: Entry[] } | { kind: "one"; e: Entry };
 
@@ -55,18 +33,18 @@ function group(entries: Entry[]): Group[] {
 
 const pre = "my-1 max-h-80 overflow-auto rounded-md bg-muted p-2 font-mono text-xs whitespace-pre-wrap";
 
-export function Steps({ entries, showThinking }: { entries: Entry[]; showThinking: boolean }) {
+export function Steps({ entries, showThinking, startedAt }: { entries: Entry[]; showThinking: boolean; startedAt: string }) {
   const groups = useMemo(() => group(entries.filter((e) => showThinking || e.kind !== "thinking")), [entries, showThinking]);
   return (
     <div className="flex flex-col gap-1.5 px-3 pb-3">
       {groups.map((g, i) => g.kind === "tools"
-        ? <ToolGroup key={i} items={g.items} />
-        : <OneStep key={i} e={g.e} />)}
+        ? <ToolGroup key={i} items={g.items} startedAt={startedAt} />
+        : <OneStep key={i} e={g.e} startedAt={startedAt} />)}
     </div>
   );
 }
 
-function OneStep({ e }: { e: Entry }) {
+function OneStep({ e, startedAt }: { e: Entry; startedAt: string }) {
   if (e.kind === "instructions" || e.kind === "prompt") {
     return (
       <details>
@@ -81,12 +59,12 @@ function OneStep({ e }: { e: Entry }) {
   return (
     <div className="text-sm">
       {e.text ? <div className="markdown"><Markdown>{e.text}</Markdown></div> : null}
-      <div className="text-[11px] text-muted-foreground">{e.ms !== undefined && `turn took ${secs(e.ms)}`}{e.tokens && ` · ${e.tokens.in.toLocaleString()} in${e.tokens.cacheRead ? ` (${e.tokens.cacheRead.toLocaleString()} cached)` : ""} · ${e.tokens.out.toLocaleString()} out`}</div>
+      <div className="text-[11px] text-muted-foreground">{clockTime(startedAt, e.t)}{e.ms !== undefined && ` · turn took ${secs(e.ms)}`}{e.tokens && ` · ${e.tokens.in.toLocaleString()} in${e.tokens.cacheRead ? ` (${e.tokens.cacheRead.toLocaleString()} cached)` : ""} · ${e.tokens.out.toLocaleString()} out`}</div>
     </div>
   );
 }
 
-function ToolGroup({ items }: { items: Entry[] }) {
+function ToolGroup({ items, startedAt }: { items: Entry[]; startedAt: string }) {
   const failed = items.some((x) => x.isError);
   const [open, setOpen] = useState(false);
   const commands = items.every((x) => ["run_command", "Bash", "command"].includes(x.tool ?? ""));
@@ -100,17 +78,18 @@ function ToolGroup({ items }: { items: Entry[] }) {
         {failed && <ToneBadge tone="bad">error</ToneBadge>}
         {open ? <ChevronDown className="ml-auto" /> : <ChevronRight className="ml-auto" />}
       </button>
-      {open && shown.map((x, i) => <ToolCall key={i} e={x} />)}
+      {open && shown.map((x, i) => <ToolCall key={i} e={x} startedAt={startedAt} />)}
     </div>
   );
 }
 
-function ToolCall({ e }: { e: Entry }) {
+function ToolCall({ e, startedAt }: { e: Entry; startedAt: string }) {
   const [open, setOpen] = useState(!!e.isError);
   const input = typeof e.input === "string" ? e.input : JSON.stringify(e.input, null, 2);
   return (
     <div className="border-t">
       <button type="button" className={cn("flex w-full min-w-0 items-center gap-2 py-1 pr-2.5 pl-4 text-left text-xs", e.isError && "text-destructive")} onClick={() => setOpen(!open)}>
+        <span className="text-muted-foreground">{clockTime(startedAt, e.t)}</span>
         <span className="truncate font-mono">{describe(e)}</span>
         {e.ms !== undefined && <span className="text-muted-foreground">{secs(e.ms)}</span>}
         {e.output === undefined ? <Spinner className="size-3" /> : null}
@@ -134,6 +113,8 @@ export function TaskActivity({ taskId, runs, agentName, onNewRun }: {
   const [loaded, setLoaded] = useState<Record<number, Entry[]>>({});
   const [open, setOpen] = useState<Record<number, boolean>>({});
   const [showThinking, setShowThinking] = useState(false);
+  const now = useNow();
+  const labels = useMemo(() => runLabels(runs), [runs]);
   const known = useRef(new Set<number>());
   useEffect(() => { known.current = new Set(runs.map((r) => r.id)); });
 
@@ -197,16 +178,19 @@ export function TaskActivity({ taskId, runs, agentName, onNewRun }: {
                 <div key={r.id} className="overflow-hidden rounded-lg border bg-card">
                   <button type="button" className="flex w-full items-center gap-2 px-2.5 py-2 text-left text-sm hover:bg-muted" onClick={() => setOpen((m) => ({ ...m, [r.id]: !runOpen }))}>
                     {runOpen ? <ChevronDown /> : <ChevronRight />}
-                    <b>{RUN_LABEL[r.kind] ?? r.kind}</b>
+                    <b>{labels.get(r.id) ?? r.kind}</b>
                     <span>{agentName(r.agent_id)}</span>
+                    {startLabel(r.started_at, now) && <span className="text-xs text-muted-foreground">{startLabel(r.started_at, now)}</span>}
                     {r.model && <span className="font-mono text-xs text-muted-foreground">{r.model}</span>}
                     <span className="ml-auto flex items-center gap-2">
                       {r.status === "running" ? <StatusBadge status="building" /> : <ToneBadge tone={r.status === "done" ? "good" : "bad"}>{r.status}</ToneBadge>}
-                      <span className="text-xs text-muted-foreground">{r.turns ?? "–"} {r.kind === "checks" ? "commands" : "turns"} · {r.seconds ?? "–"} s{r.cost_usd ? ` · ${money(r.cost_usd)}` : ""}</span>
+                      <span className="text-xs text-muted-foreground">{r.status === "running"
+                        ? `running for ${formatDuration(now - utcMillis(r.started_at))}`
+                        : `${r.turns ?? "–"} ${r.kind === "checks" ? "commands" : "turns"} · ${r.seconds ?? "–"} s${r.cost_usd ? ` · ${money(r.cost_usd)}` : ""}`}</span>
                     </span>
                   </button>
                   {runOpen && (
-                    entries.length ? <Steps entries={entries} showThinking={showThinking} />
+                    entries.length ? <Steps entries={entries} showThinking={showThinking} startedAt={r.started_at} />
                       : r.status === "running" ? <p className="px-2.5 py-1.5 text-xs text-muted-foreground">Waiting for the first answer…</p>
                       : <pre className="m-2 max-h-80 overflow-auto rounded-lg bg-terminal p-3 font-mono text-xs whitespace-pre-wrap text-terminal-foreground">{r.log || "No step log for this run (it ran before step logging was added)."}</pre>
                   )}
