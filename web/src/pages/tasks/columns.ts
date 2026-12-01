@@ -1,10 +1,18 @@
 import type { Task } from "../../api.ts";
+import { utcMillis } from "../../lib/localTime.ts";
 
 export type Column = "queued" | "building" | "checks" | "review" | "attention" | "ready";
 export type Step = "on" | "off" | "fail";
 
 /** What the board needs from a task. `feedback` is the stored fix text of the last round (not in the `Task` type). */
 export type BoardTask = Pick<Task, "status" | "worktree"> & Partial<Pick<Task, "error" | "commit_sha" | "verdict" | "review">> & { feedback?: string };
+
+export const STEP_NAMES = ["Build", "Checks", "Review", "Merge"];
+
+/** Newest change first (`updated_at`, then id): the order of the History tabs. Stored times are UTC without a zone. */
+export function newestFirst<T extends { id: number; updated_at: string }>(tasks: T[]): T[] {
+  return [...tasks].sort((a, b) => utcMillis(b.updated_at) - utcMillis(a.updated_at) || b.id - a.id);
+}
 
 export const COLUMNS: { id: Column; title: string; why: string }[] = [
   { id: "queued", title: "Queued", why: "Waits for a free developer." },
@@ -50,7 +58,8 @@ export function stepState(task: BoardTask): [Step, Step, Step, Step] {
       if (task.feedback?.startsWith("## Review") || task.error?.startsWith("Reviewer still asks") || task.error?.startsWith("Review by ")) return ["on", "on", "fail", "off"];
       return ["fail", "off", "off", "off"];
     }
-    case "interrupted": case "cancelled": return [task.commit_sha ? "on" : "off", "off", "off", "off"];
+    // Stopped by the user or a restart: before a commit it stopped while building, after one it stopped at the checks.
+    case "interrupted": case "cancelled": return task.commit_sha ? ["on", "fail", "off", "off"] : ["fail", "off", "off", "off"];
     default: return ["off", "off", "off", "off"];
   }
 }

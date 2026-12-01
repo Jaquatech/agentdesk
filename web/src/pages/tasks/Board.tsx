@@ -7,9 +7,8 @@ import { specialty } from "../../lib/agentLabel.ts";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { COLUMNS, columnFor, stepState, type BoardTask, type Column, type Step } from "./columns.ts";
+import { COLUMNS, STEP_NAMES, columnFor, stepState, type BoardTask, type Column, type Step } from "./columns.ts";
 
-const STEP_NAMES = ["Build", "Checks", "Review", "Merge"];
 const STEP_WORD: Record<Step, string> = { on: "reached", off: "not reached", fail: "stopped here" };
 
 /** Four bars: build, checks, review, merge. Coral where it stopped. */
