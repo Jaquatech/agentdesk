@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Security: the development tool library `cross-spawn` is updated to 7.1.2 (a Windows command injection in older versions, GHSA-ghv9-86vm-4v8m). The app itself does not ship it.
 - Chat memory: no message silently drops out of what the planner or product manager knows. Messages that leave the window are folded into one running summary per chat (8 lines at most) before they are dropped, about every half window; each message is clipped to its first 1000 and last 500 characters so a decision at the end is kept. A prompt names whose summary each one is (this chat or another chat's title), carries at most 3 other chats' summaries, and no longer sends the summaries of deleted chats. A failed or limit-refused summary no longer stops a chat for good. In Scrum projects the product manager can add journal notes, shown as "Noted for later chats".
 - The message window is now 10 by default (Settings value already stored is kept) and each project can set its own under "Messages sent from a chat".
 - Wording: the Settings checkbox names the **Start N tasks** button, Models & keys says once that keys are encrypted, and `CLAUDE.md` describes the current theme and fonts.
