@@ -60,7 +60,7 @@ export function SettingsPage({ onChanged }: { onChanged: () => void }) {
                 />
               </Field>
             </div>
-            <label className="flex items-center gap-2 text-sm"><Checkbox checked={s.auto_run_plans === "true"} onCheckedChange={(v) => set("auto_run_plans", String(v === true))} /> Run plans right away (otherwise you press "Run plan")</label>
+            <label className="flex items-center gap-2 text-sm"><Checkbox checked={s.auto_run_plans === "true"} onCheckedChange={(v) => set("auto_run_plans", String(v === true))} /> Run plans right away (otherwise you press "Start N tasks")</label>
             <label className="flex items-center gap-2 text-sm"><Checkbox checked={s.push_and_pr === "true"} onCheckedChange={(v) => set("push_and_pr", String(v === true))} /> Push approved branches and open a pull request (projects with a remote)</label>
           </CardContent>
         </Card>
