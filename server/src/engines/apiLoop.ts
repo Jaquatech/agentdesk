@@ -86,7 +86,7 @@ When you are done, call ${finalTool.name} exactly once. Do not ask questions; ta
         const callsMade = res.content.filter((b) => b.type === "tool_use").length;
         if (res.thinking) log({ kind: "thinking", text: res.thinking });
         log({ kind: "model", text: text || (callsMade ? "" : "(empty answer)"), ms: Date.now() - callStart,
-          tokens: { in: res.usage.input + res.usage.cacheRead + res.usage.cacheWrite, out: res.usage.output, cacheRead: res.usage.cacheRead } });
+          tokens: { in: res.usage.input + res.usage.cacheRead + res.usage.cacheWrite, out: res.usage.output, cacheRead: res.usage.cacheRead, cacheWrite: res.usage.cacheWrite } });
         req.onLog?.(`turn ${turns}: ${((Date.now() - callStart) / 1000).toFixed(1)} s, ${res.usage.output} tokens out${callsMade ? `, ${callsMade} tool call(s)` : ", no tool call"}`);
         if (text) { lastText = text; req.onLog?.(text.slice(0, 500)); }
 

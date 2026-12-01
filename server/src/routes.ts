@@ -19,6 +19,7 @@ import { commandProblem, envFileCandidates, folderOnDisk, suggestSetup, suggestV
 import { validEnvFileName } from "./orchestrator/envFile.ts";
 import { blockingTask } from "./orchestrator/overlap.ts";
 import { taskToMarkdown } from "./taskExport.ts";
+import { callCost, findPrice } from "./pricing.ts";
 import { applyReleasePage, applyTaskPage, ensureProjectPages, projectWikiContext, refreshLinks, syncTaskPage } from "./documents.ts";
 import { appVersion } from "./version.ts";
 import { readThirdParty, repoRoot } from "./licenses.ts";
@@ -531,10 +532,28 @@ export function registerRoutes(app: FastifyInstance, db: DB, vault: Vault, orch:
       if (b) waiting_for = { id: b.id, title: b.title, status: b.status, worker: String((db.prepare("SELECT a.name FROM tasks t JOIN agents a ON a.id = t.worker_id WHERE t.id = ?").get(b.id) as { name?: string } | undefined)?.name ?? "") };
     }
     // The list leaves out the (large) transcripts; /api/runs/:id has them.
-    return { task, waiting_for, checks: taskChecks(taskId, (task as Body).project_id as number), runs: db.prepare(`SELECT id, task_id, chat_id, agent_id, kind, round, model, engine, status, turns, cost_usd, tokens_in, cache_read,
+    return { task, waiting_for, phase: orch.phaseOf(taskId), live: liveUsage(taskId), checks: taskChecks(taskId, (task as Body).project_id as number), runs: db.prepare(`SELECT id, task_id, chat_id, agent_id, kind, round, model, engine, status, turns, cost_usd, tokens_in, cache_read,
       cache_write, tokens_out, seconds, summary, log, started_at, ended_at, transcript IS NOT NULL AS has_transcript
       FROM runs WHERE task_id = ? ORDER BY id`).all(taskId) };
   });
+  /** Tokens and cost of the model steps of the task's running runs so far (a stored run total only appears when the run ends). */
+  function liveUsage(taskId: number) {
+    const runs = db.prepare("SELECT id, model, engine FROM runs WHERE task_id = ? AND status = 'running'").all(taskId) as { id: number; model: string; engine: string }[];
+    let tokens = 0, cost: number | null = 0, any = false;
+    for (const run of runs) {
+      const price = run.engine === "ollama" ? undefined : findPrice(db, run.model);
+      for (const e of orch.liveTranscript(run.id) ?? []) {
+        if (e.kind !== "model" || !e.tokens) continue;
+        any = true;
+        tokens += e.tokens.in + e.tokens.out;
+        if (run.engine === "ollama") continue;
+        if (!price || cost === null) { cost = null; continue; }
+        const cacheRead = e.tokens.cacheRead ?? 0, cacheWrite = e.tokens.cacheWrite ?? 0;
+        cost += callCost(price, { input: Math.max(0, e.tokens.in - cacheRead - cacheWrite), output: e.tokens.out, cacheRead, cacheWrite });
+      }
+    }
+    return any ? { tokens, cost_usd: cost } : null;
+  }
   /**
    * The project's verify commands with the result of each one from the task's latest "checks" run, without the output
    * (the UI fetches that from /api/runs/:id when a failed row is opened). A command that did not run, because an earlier
@@ -593,7 +612,7 @@ export function registerRoutes(app: FastifyInstance, db: DB, vault: Vault, orch:
   /** The task and everything its agents did as one Markdown file, to hand to someone who cannot open the screen. */
   app.get("/api/tasks/:id/export.md", async (req, reply) => {
     const taskId = id((req.params as Body).id);
-    const md = taskToMarkdown(db, taskId);
+    const md = taskToMarkdown(db, taskId, (runId) => orch.liveTranscript(runId));
     if (md === null) return bad(reply, "Not found", 404);
     const slug = String((db.prepare("SELECT slug FROM tasks WHERE id = ?").get(taskId) as { slug?: string })?.slug ?? "task").replace(/[^\w.-]+/g, "-");
     return reply.header("content-type", "text/markdown; charset=utf-8").header("content-disposition", `attachment; filename="task-${taskId}-${slug}.md"`).send(md);

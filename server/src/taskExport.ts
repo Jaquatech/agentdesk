@@ -33,11 +33,12 @@ type TaskExportRow = {
   created_at: string; updated_at: string; error: string; feedback: string; summary: string; review: string; verdict: string; spec: string;
 };
 type RunExportRow = {
-  kind: string; round: number; agent: string | null; model: string | null; status: string; turns: number; seconds: number;
+  id: number; started_at: string | null; kind: string; round: number; agent: string | null; model: string | null; status: string; turns: number; seconds: number;
   cost_usd: number; transcript: string | null; summary: string;
 };
 
-export function taskToMarkdown(db: DB, taskId: number): string | null {
+/** `liveSteps` gives the steps of a run still in progress (its stored transcript is only written when it ends). */
+export function taskToMarkdown(db: DB, taskId: number, liveSteps?: (runId: number) => TranscriptEntry[] | undefined): string | null {
   const t = db.prepare(`SELECT t.*, p.name AS project, w.name AS worker, r.name AS reviewer, s.number AS sprint_number
     FROM tasks t LEFT JOIN projects p ON p.id = t.project_id LEFT JOIN agents w ON w.id = t.worker_id
     LEFT JOIN agents r ON r.id = t.reviewer_id LEFT JOIN sprints s ON s.id = t.sprint_id WHERE t.id = ?`).get(taskId) as TaskExportRow | undefined;
@@ -59,14 +60,24 @@ export function taskToMarkdown(db: DB, taskId: number): string | null {
   const runs = db.prepare(`SELECT r.*, a.name AS agent FROM runs r LEFT JOIN agents a ON a.id = r.agent_id WHERE r.task_id = ? ORDER BY r.id`).all(taskId) as RunExportRow[];
   out.push("", "## Activity", "");
   let budget = 350_000; // characters for all runs together
+  const seen = new Map<string, number>();
   for (const r of runs) {
-    out.push(`### ${r.kind} · round ${r.round + 1}${r.agent ? ` · ${r.agent}` : ""}${r.model ? ` · ${r.model}` : ""}`, "",
-      `${r.status}${r.turns ? ` · ${r.turns} turns` : ""}${r.seconds ? ` · ${r.seconds} s` : ""}${r.cost_usd ? ` · $${Number(r.cost_usd).toFixed(4)}` : ""}`, "");
-    const steps = json.parse<TranscriptEntry[]>(r.transcript, []);
+    const key = `${r.kind}:${r.round}`;
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    const several = runs.filter((o) => o.kind === r.kind && o.round === r.round).length > 1;
+    const live = r.status === "running" ? liveSteps?.(r.id) : undefined;
+    const started = r.started_at ? Date.parse(`${r.started_at.replace(" ", "T")}Z`) : NaN;
+    out.push(`### ${r.kind} · round ${r.round + 1}${several ? ` · attempt ${n}` : ""}${r.agent ? ` · ${r.agent}` : ""}${r.model ? ` · ${r.model}` : ""}`, "",
+      `${r.status === "running" ? "running (steps so far)" : r.status}${r.started_at ? ` · started ${r.started_at} UTC` : ""}${r.turns ? ` · ${r.turns} turns` : ""}${r.seconds ? ` · ${r.seconds} s` : ""}${r.cost_usd ? ` · $${Number(r.cost_usd).toFixed(4)}` : ""}`, "");
+    const steps = live ?? json.parse<TranscriptEntry[]>(r.transcript, []);
     for (const e of steps) {
       if (budget <= 0) { out.push("*(the rest of the activity was left out: the export is too long)*", ""); break; }
       const text = stepToMarkdown(e);
-      if (text) { out.push(text, ""); budget -= text.length; }
+      if (text) {
+        const at = Number.isNaN(started) ? "" : `${new Date(started + (e.t || 0)).toISOString().slice(11, 19)} UTC · `;
+        out.push(`${at}${text}`, ""); budget -= text.length;
+      }
     }
     if (!steps.length && r.summary) out.push(cut(String(r.summary), 3000), "");
   }

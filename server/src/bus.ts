@@ -10,6 +10,8 @@ export type LiveEvent =
   | { type: "agent"; agentId: number; state: AgentState; detail?: string; taskId?: number; chatId?: number }
   | { type: "log"; taskId: number; line: string }
   | { type: "step"; taskId?: number; runId: number; entry: unknown }
+  | { type: "run"; taskId: number; runId: number }
+  | { type: "phase"; taskId: number; phase: { text: string; since: number } | null }
   | { type: "approval"; approval: unknown }
   | { type: "scrum"; projectId: number };
 
