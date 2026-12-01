@@ -6,7 +6,9 @@ import { expect, test, type Page } from "@playwright/test";
 const pages = ["#/home", "#/office", "#/office-settings", "#/teams", "#/agents", "#/providers", "#/documents", "#/usage", "#/projects", "#/settings", "#/attachments", "#/version", "#/tasks", "#/scrum/1", "#/wiki/1"];
 
 // Signs in, opens each route, scans it and returns the violations as text lines.
-async function scanRoutes(page: Page, theme: string, routes: string[]): Promise<string[]> {
+async function scanRoutes(page: Page, theme: "dark" | "light", routes: string[]): Promise<string[]> {
+  // The app reads this key before it draws (web/public/theme-init.js); dark is the default.
+  if (theme === "light") await page.addInitScript(() => localStorage.setItem("agentdesk-theme", "light"));
   await page.goto("/");
   await page.getByLabel("Username").fill("tester");
   await page.getByLabel("Password").fill("password123");
@@ -18,13 +20,14 @@ async function scanRoutes(page: Page, theme: string, routes: string[]): Promise<
     await page.goto(`/${route}`);
     await expect(page.getByRole("main")).toBeVisible();
     await page.waitForTimeout(500);
+    await expect(page.locator("html")).toHaveClass(theme === "dark" ? /(^|\s)dark(\s|$)/ : /^(?!.*\bdark\b)/);
     const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     for (const v of result.violations) found.push(`${theme} ${route} ${v.id} (${v.impact}) x${v.nodes.length}: ${v.nodes[0]?.target.join(" ")}`);
   }
   return found;
 }
 
-// Neither scan switches the theme (the app starts dark); the theme name only labels the message.
+// The light scans set the theme in localStorage and check that the page is light before they scan.
 for (const theme of ["dark", "light"] as const) test(`no accessibility violations on any page (${theme} theme)`, async ({ page }) => {
   expect(await scanRoutes(page, theme, pages)).toEqual([]);
 });

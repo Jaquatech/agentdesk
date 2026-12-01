@@ -83,7 +83,7 @@ export function Board({ tasks, agents, onOpen, onChanged }: { tasks: Task[]; age
       {COLUMNS.map((c) => {
         const list = (byColumn.get(c.id) ?? []).sort((a, b) => b.id - a.id);
         return (
-          <section key={c.id} aria-labelledby={`col-${c.id}`} className="flex min-w-0 flex-col gap-2 rounded-lg bg-muted/40 p-2">
+          <section key={c.id} aria-labelledby={`col-${c.id}`} className="flex min-w-0 flex-col gap-2 rounded-lg border bg-card/60 p-2 dark:border-transparent dark:bg-muted/40">
             <div className="px-1">
               <div className="flex items-center gap-2">
                 <h2 id={`col-${c.id}`} className="text-sm font-medium">{c.title}</h2>
