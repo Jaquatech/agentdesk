@@ -29,6 +29,10 @@
 - Developers no longer ask before running a verify command of their project, written exactly as in the project settings (not when the project has an env file for checks). On the built-in engine this covers every such command; Claude Code agents get it for single plain commands, without quotes, `*`, `&&` or `;`.
 - Mission control no longer repeats command approvals. The approval bar at the top of every page is the one place to allow once, always allow, or deny; the "Needs you" card on the start page says so and keeps the merge button. Reason: the bar carries the "always allow" rule and the pipe and redirect limit, which the card did not.
 
+### Security
+
+- Updated `glob` to 14.0.6, used by the server's static-file package, for a moderate security advisory (GHSA-qxr8-q827-836c).
+
 ## 1.8.0 (2026-11-29)
 
 ### Upgrading

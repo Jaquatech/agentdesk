@@ -246,7 +246,7 @@ AgentDesk is MIT licensed (see LICENSE). Copyright (c) 2026 Jan Romppanen. It us
 | find-my-way | 9.10.0 | MIT |
 | fsevents | 2.3.3 | MIT |
 | get-nonce | 1.0.1 | MIT |
-| glob | 14.0.4 | BlueOak-1.0.0 |
+| glob | 14.0.6 | BlueOak-1.0.0 |
 | graceful-fs | 4.2.11 | ISC |
 | hast-util-to-jsx-runtime | 2.3.7 | MIT |
 | hast-util-whitespace | 3.0.0 | MIT |
