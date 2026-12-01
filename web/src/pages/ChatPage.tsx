@@ -184,7 +184,9 @@ export function ChatPage({ chatId, tab = "chat", projects, onChanged }: { chatId
     <div className="flex min-h-0 flex-1 flex-col">
       <PageHeader
         title={data.chat.title}
-        purpose="Talk to the planner about what to build. It answers, asks, and proposes tasks; nothing starts until you approve."
+        purpose={project?.process === "scrum"
+          ? "Talk to the product manager about what to build. New requests go to the backlog; nothing is built until you start a sprint."
+          : "Talk to the planner about what to build. It answers, asks, and proposes tasks; nothing starts until you approve."}
         facts={project ? [{ value: project.name, label: "project" }] : undefined}
         actions={<div className="flex flex-wrap items-center justify-end gap-2">
         {!!data.usage?.tokens && (
@@ -197,7 +199,7 @@ export function ChatPage({ chatId, tab = "chat", projects, onChanged }: { chatId
         <Button variant="ghost" size="icon-sm" title="Rename" onClick={rename}><Pencil /></Button>
         <Button variant="ghost" size="icon-sm" title="Delete chat" onClick={remove}><Trash2 /></Button>
         {teams.length > 0 && (
-          <Choice size="sm" className="w-auto max-w-56" title={`Team working on this chat: ${team?.name ?? "every enabled agent"}`}
+          <Choice size="sm" className="w-auto max-w-56 lg:max-w-none" title={`Team working on this chat: ${team?.name ?? "every enabled agent"}`}
             value={data.chat.team_id ? String(data.chat.team_id) : ""} onValueChange={(v) => setTeam(v ? Number(v) : null)}
             options={[
               { value: "", label: `Team: ${teams.find((t) => t.id === project?.team_id)?.name ?? "all agents"} (project's)` },
@@ -370,7 +372,9 @@ function ChatView({ data, agents, project, team, planning, setPlanning, openTask
               <EmptyHeader>
                 <EmptyTitle>Start the conversation</EmptyTitle>
                 <EmptyDescription>
-                  Describe what you want built or changed. {planner ? <><b>{planner.name}</b> reads the code and proposes tasks.</> : <>Create a planner under <a href="#/agents">Agents</a> first.</>}
+                  Describe what you want built or changed. {planner ? <>{project?.process === "scrum"
+                    ? <><b>{planner.name}</b> adds the request to the backlog, where it is refined until Ready.</>
+                    : <><b>{planner.name}</b> reads the code and proposes tasks.</>}</> : <>Create a planner under <a href="#/agents">Agents</a> first.</>}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>

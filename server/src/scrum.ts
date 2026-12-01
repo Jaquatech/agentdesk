@@ -343,7 +343,7 @@ ${WIKI_LINE} Put page updates in \`wiki\`.`, ESTIMATE_TOOL, "job");
         set({ points, ...(points === 13 ? { error: `Estimated 13 points: too big for one task. Split it into smaller items. ${String((r.output as { reason?: unknown }).reason ?? "")}`.trim() } : {}) });
       }
       set({ status: "ready", step: "" });
-      this.say(project.id, item.chat_id, `Backlog item **${item.title}** is ready: ${item.points} point${item.points === 1 ? "" : "s"}.${item.points === 13 ? " That is too big for a sprint task; split it." : " Set its priority on the Backlog page."}`);
+      this.say(project.id, item.chat_id, `Backlog item **${item.title}** is ready: ${item.points} point${item.points === 1 ? "" : "s"}.${item.points === 13 ? " That is too big for a sprint task; split it." : " Set its priority on the Backlog & PIs page."}`);
     } catch (err) {
       set({ status: "error", error: String((err as Error).message ?? err).slice(0, 600) });
       this.say(project.id, item.chat_id, `Refining **${item.title}** stopped: ${item.error}`);

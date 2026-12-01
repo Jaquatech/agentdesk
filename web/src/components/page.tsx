@@ -10,7 +10,8 @@ export function Page({ title, purpose, facts, actions, children, width = "narrow
   facts?: { value: string; label: string }[];
   actions?: ReactNode;
   children: ReactNode;
-  width?: "narrow" | "wide" | "full";
+  /** `start`: full width, content begins at the left (Agents & teams). */
+  width?: "narrow" | "wide" | "full" | "start";
   /** Fill the body edge to edge (split views). */
   bleed?: boolean;
 }) {

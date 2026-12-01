@@ -40,9 +40,9 @@ function RosterCard({ agent, teams, data, onOpen }: { agent: Agent; teams: Team[
   const activity = data.activity[agent.id];
   const teamNames = teams.filter((t) => agent.team_ids?.includes(t.id)).map((t) => t.name);
   const numbers = [
-    { label: "Cost today", value: money(data.costToday[agent.name] ?? 0) },
-    { label: "Approved in round 1", value: stats.share === null ? "—" : `${Math.round(stats.share * 100)}%` },
-    { label: "Tasks done", value: String(stats.done) },
+    { key: "cost", label: "Cost today", value: money(data.costToday[agent.name] ?? 0) },
+    { key: "share", label: <>Approved in <span className="whitespace-nowrap">round 1</span></>, value: stats.share === null ? "—" : `${Math.round(stats.share * 100)}%` },
+    { key: "done", label: "Tasks done", value: String(stats.done) },
   ];
   return (
     <button type="button" onClick={onOpen} className="flex flex-col gap-3 rounded-xl border bg-card p-4 text-left text-card-foreground hover:bg-muted" style={{ opacity: agent.enabled ? 1 : 0.6 }}>
@@ -59,7 +59,7 @@ function RosterCard({ agent, teams, data, onOpen }: { agent: Agent; teams: Team[
       <div className="min-h-4 truncate text-sm">{stateText(activity, data.tasks)}</div>
       <dl className="grid grid-cols-3 gap-2 border-t pt-3">
         {numbers.map((n) => (
-          <div key={n.label} className="flex flex-col-reverse justify-end">
+          <div key={n.key} className="flex flex-col-reverse justify-end">
             <dt className="text-xs text-muted-foreground">{n.label}</dt>
             <dd className="text-base font-medium">{n.value}</dd>
           </div>
@@ -71,7 +71,7 @@ function RosterCard({ agent, teams, data, onOpen }: { agent: Agent; teams: Team[
 
 export function RosterGrid({ agents, teams, data, onOpen }: { agents: Agent[]; teams: Team[]; data: RosterData; onOpen: (a: Agent) => void }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 min-[1600px]:grid-cols-4 min-[1900px]:grid-cols-5">
       {agents.map((a) => <RosterCard key={a.id} agent={a} teams={teams} data={data} onOpen={() => onOpen(a)} />)}
     </div>
   );
