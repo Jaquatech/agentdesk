@@ -50,7 +50,7 @@ When you are done, call ${finalTool.name} exactly once. Do not ask questions; ta
     const transcript: TranscriptEntry[] = [];
     const log = (e: Omit<TranscriptEntry, "t">) => {
       if (transcript.length >= 600) return;
-      const entry = { t: Date.now() - t0, ...e, text: e.text?.slice(0, 20_000), output: e.output?.slice(0, 8_000) };
+      const entry = { t: Date.now() - t0, ...e, text: e.text?.slice(0, e.kind === "instructions" || e.kind === "prompt" ? 60_000 : 20_000), output: e.output?.slice(0, 8_000) };
       transcript.push(entry);
       req.onStep?.(entry);
     };

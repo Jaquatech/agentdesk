@@ -241,7 +241,7 @@ export const ARCHITECT_TOOL: ToolDef = {
     type: "object",
     required: ["tech_notes", "paths"],
     properties: {
-      tech_notes: { type: "string", description: "Markdown: approach, files and functions to touch, tests that prove it, risks, what is out of scope. Precise enough for a cheaper developer model." },
+      tech_notes: { type: "string", description: "Markdown: approach, files and functions to touch, tests that prove it, risks, what is out of scope. Precise enough for a cheaper developer model. At most 40000 characters." },
       paths: { type: "array", items: { type: "string" }, description: "folders/files the work may change; folders end with /" },
       worker: { type: "string", description: "name of the best-suited developer in the team (optional)" },
       wiki: WIKI_FIELD,

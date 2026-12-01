@@ -116,7 +116,7 @@ export class ClaudeCliEngine implements Engine {
     for (const d of dirs) args.push("--add-dir", d);
 
     let result = null as CliResult | null;
-    const transcript: TranscriptEntry[] = [{ t: 0, kind: "prompt", text: prompt.slice(0, 20_000) }];
+    const transcript: TranscriptEntry[] = [{ t: 0, kind: "prompt", text: prompt.slice(0, 60_000) }];
     req.onStep?.(transcript[0]);
     const add = (e: Omit<TranscriptEntry, "t">) => {
       if (transcript.length >= 600) return;

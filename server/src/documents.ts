@@ -196,20 +196,33 @@ export function taskPageBody(t: Pick<TaskBits, "spec" | "summary" | "review" | "
   return `## Spec\n\n${t.spec ?? ""}\n\n## Developer's summary\n\n${t.summary ?? ""}\n\n## Review\n\n${review}\n`;
 }
 
-function sectionText(body: string, name: string): string | null {
-  const m = new RegExp(`^## ${name}\\s*$`, "im").exec(body);
-  if (!m) return null;
-  const rest = body.slice(m.index + m[0].length);
-  const next = rest.search(/^## /m);
-  return (next < 0 ? rest : rest.slice(0, next)).trim();
+type Heading = { start: number; end: number };
+
+function headings(body: string, name: string): Heading[] {
+  const re = new RegExp(`^## ${name}[ \\t]*$`, "gim");
+  const found: Heading[] = [];
+  for (let m = re.exec(body); m; m = re.exec(body)) found.push({ start: m.index, end: m.index + m[0].length });
+  return found;
+}
+
+/** Text from a heading to the next of the page's own headings that follows it (a `## ` inside a section does not end it). */
+function sectionText(body: string, own: (Heading | undefined)[], h: Heading | undefined): string | null {
+  if (!h) return null;
+  const next = own.filter((o): o is Heading => !!o && o.start > h.start).map((o) => o.start);
+  return body.slice(h.end, next.length ? Math.min(...next) : undefined).trim();
 }
 
 /** Read Spec, Developer's summary, and Review out of a task page. Missing headings are left unchanged. */
 export function parseTaskPage(body: string): { spec?: string; summary?: string; review?: string; verdict?: string } {
   const out: { spec?: string; summary?: string; review?: string; verdict?: string } = {};
-  const spec = sectionText(body, "Spec");
-  const summary = sectionText(body, "Developer's summary");
-  const reviewBlock = sectionText(body, "Review");
+  const specH = headings(body, "Spec")[0];
+  const summaryH = headings(body, "Developer's summary").at(-1);
+  const reviews = headings(body, "Review");
+  const reviewH = summaryH ? reviews.find((r) => r.start > summaryH.start) : reviews.at(-1);
+  const own = [specH, summaryH, reviewH];
+  const spec = sectionText(body, own, specH);
+  const summary = sectionText(body, own, summaryH);
+  const reviewBlock = sectionText(body, own, reviewH);
   if (spec !== null) out.spec = spec;
   if (summary !== null) out.summary = summary;
   if (reviewBlock !== null) {
