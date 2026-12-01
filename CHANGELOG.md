@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Agents & teams starts at the left and its agent cards use the full width (up to 5 columns); "Approved in round 1" no longer leaves the "1" alone on a line. The chat header Team picker shows its whole text on desktop widths. In Scrum projects the chat page and empty state say requests go to the backlog. "Backlog page" is now "Backlog & PIs" in the chat message and the built-in pages (existing pages are not changed).
+
+- The sidebar shows the 5 latest chats per project with a "View all" / "View less" button; the open chat always stays visible.
 - Light theme with more contrast: a darker page background, borders, input edges and muted text, visible card outlines, task board columns and spend meters, and darker brand, error, success and warning text, and inactive tabs are darker in the light theme. Every destructive button now has the softer dark background the agent Delete button had; the rest of the dark theme is unchanged. The light accessibility scans now really run in the light theme.
 
 ### Added

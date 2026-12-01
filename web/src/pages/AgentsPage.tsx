@@ -73,7 +73,7 @@ export function AgentsPage({ tab: initialTab }: { tab?: "agents" | "teams" }) {
   };
 
   return (
-    <Page title="Agents & teams" purpose="Who is on your team, what model each one runs and how well it does here. Ratings come from real runs in this app." width="wide"
+    <Page title="Agents & teams" purpose="Who is on your team, what model each one runs and how well it does here. Ratings come from real runs in this app." width="start"
       actions={tab === "agents" ? <Button onClick={() => setGallery(true)} disabled={!templates}><Store data-icon="inline-start" /> Add from gallery</Button> : undefined}>
       <Tabs value={tab} onValueChange={(v) => setTab(v as "agents" | "teams")}>
         <TabsList>
@@ -81,7 +81,7 @@ export function AgentsPage({ tab: initialTab }: { tab?: "agents" | "teams" }) {
           <TabsTrigger value="teams">Teams</TabsTrigger>
         </TabsList>
       </Tabs>
-      {tab === "teams" && <TeamsPanel />}
+      {tab === "teams" && <div className="w-full max-w-6xl"><TeamsPanel /></div>}
       {tab === "agents" && providers.length === 0 && (
         <Card><div className="px-4 text-sm">Add a provider first under <a href="#/providers">Providers &amp; keys</a>: agents call models through it.</div></Card>
       )}

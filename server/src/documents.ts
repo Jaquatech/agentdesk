@@ -21,7 +21,7 @@ The chat of a Scrum project always talks to the product manager, and a bar above
 1. **Set up** (you, once). Make a team with a planner (the **product manager**), one or more developers, a reviewer (QA), and optionally an **architect** and a **security reviewer** (Teams). The gallery on the Agents page has a Scrum product manager and an Architect. Set the project to Scrum and decide how many points one developer does per sprint (default 8).
 2. **Backlog** (business owners + product manager). Optionally ask for a **PI** (a goal over several sprints) or a sprint. Then describe what is needed in the chat, in your own words. The product manager turns it into backlog items with a user story and acceptance criteria. You can add items at any stage and ask "review the backlog" for duplicates, gaps and a suggested order.
 3. **Refinement** (automatic). Each new item goes on by itself: the **architect** reads the code and writes technical notes (approach, files, tests, a suggested developer), then a **developer** estimates the size in points (1 to 13). When that is done the item is **Ready**. An item sized 13 is too big for a task: split it. If a step fails, the item shows *stopped* with a Retry button.
-4. **Priority** (you). On the Backlog page, move items up or down. The order is the order the sprint is filled in.
+4. **Priority** (you). On the Backlog & PIs page, move items up or down. The order is the order the sprint is filled in.
 5. **Sprint planning** (Scrum master: automatic proposal). Create a sprint. The Scrum master proposes ready items in priority order until the capacity is used (*developers in the team × points per developer*). It stops at the first item that does not fit, so priority is never skipped. Untick or tick items to change the plan, then press **Start sprint**.
 6. **The sprint runs** (developers + QA). The sprint gets its own git branch. Every item becomes a task: a developer builds it, the verify commands run, QA reviews it, with fix rounds as needed. An approved task is merged into the **sprint branch**, not into main. Progress messages go to the sprint's own chat. If a task stops, retry it from Running tasks, or press **Close sprint** to send unfinished items back to the backlog.
 7. **Sprint complete** (automatic). When every task has merged, the sprint is complete and the product manager writes the **release notes**. Open the sprint to read them.
@@ -49,7 +49,7 @@ See **Choosing AI models** for ratings of each model and what your own runs cost
 ## Common problems
 
 - **An item stays "refining" or shows stopped.** The team lacks an architect or developer, or a model failed. Fix the team, then Retry on the item.
-- **"No ready item fits."** Nothing is Ready yet, or every ready item is bigger than the capacity. Check sizes on the Backlog page.
+- **"No ready item fits."** Nothing is Ready yet, or every ready item is bigger than the capacity. Check sizes on the Backlog & PIs page.
 - **A task conflicts with the sprint branch.** Two tasks changed the same lines. Retry it after the other tasks have merged, or have the architect give tasks separate files.
 - **Release says the folder has uncommitted changes.** Commit or stash your own work in the project folder and check it is on the base branch.
 - **Merge says the pull request is a draft.** Fixed in current versions: pull requests open ready for review, and Merge marks older drafts ready first.
