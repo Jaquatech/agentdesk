@@ -276,15 +276,13 @@
 /* The canvas fills the stage out of flow, so its pixel size never feeds back into the stage size. */
 .office-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .office-stage { position: relative; min-height: 0; overflow: hidden; }
+/* The room buttons follow the app theme (RoomButtons, shadcn); only the strip around them is set here. */
 .office-tabs {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
   padding: 8px 12px;
-  background: #1c2320;
-  border-bottom: 1px solid #313b36;
+  background: var(--card);
+  color: var(--foreground);
+  border-bottom: 1px solid var(--border);
 }
-.office-wrap .btn[aria-pressed="true"] { background: #2f6f6a; border-color: #5fb3aa; color: #fff; }
 .office-wrap .btn:focus-visible { outline: 2px solid #9fd3ff; outline-offset: 2px; }
 .office-empty {
   position: absolute;

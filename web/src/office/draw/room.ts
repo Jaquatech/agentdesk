@@ -184,6 +184,21 @@ function windowView(g: Gfx, view: WindowView, t: number, P: Plane, light: string
   }
 }
 
+const signImages = new Map<string, HTMLImageElement>();
+
+/** The uploaded sign picture once the browser has decoded it; starts loading on first ask, null until then. */
+function signImage(src: string | undefined): HTMLImageElement | null {
+  if (!src) return null;
+  let img = signImages.get(src);
+  if (!img) {
+    img = new Image();
+    img.src = src;
+    signImages.set(src, img);
+    if (signImages.size > 4) signImages.delete(signImages.keys().next().value as string);
+  }
+  return img.complete && img.naturalWidth > 0 ? img : null;
+}
+
 /** The company sign: an extruded, lit slab on the lobby's back wall. */
 function drawLogo({ g, theme: T, L, t }: Env, lobby: PlacedRoom): void {
   const ctx = g.ctx;
@@ -239,7 +254,19 @@ function drawLogo({ g, theme: T, L, t }: Env, lobby: PlacedRoom): void {
   ctx.fill();
   ctx.fillStyle = shade(color, -0.2);
   const glyph = L.logo.glyph ?? "bolt";
-  if (glyph === "bolt") {
+  const pic = signImage(L.logo.image);
+  if (pic) {
+    // the uploaded picture, fitted inside the white disc
+    const iw = pic.naturalWidth || 1, ih = pic.naturalHeight || 1;
+    const f = (er * 1.7) / Math.max(iw, ih);
+    ctx.save();
+    ctx.shadowColor = "transparent";
+    ctx.beginPath();
+    ctx.arc(ex, ey, er, 0, 7);
+    ctx.clip();
+    ctx.drawImage(pic, ex - (iw * f) / 2, ey - (ih * f) / 2, iw * f, ih * f);
+    ctx.restore();
+  } else if (glyph === "bolt") {
     ctx.beginPath();
     ctx.moveTo(ex + er * 0.15, ey - er * 0.75); ctx.lineTo(ex - er * 0.4, ey + er * 0.1); ctx.lineTo(ex, ey + er * 0.1);
     ctx.lineTo(ex - er * 0.15, ey + er * 0.75); ctx.lineTo(ex + er * 0.45, ey - er * 0.1); ctx.lineTo(ex + er * 0.05, ey - er * 0.1);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ROOM_TYPES } from "./catalog.ts";
-import { layoutFromSettings } from "./settings.ts";
+import { layoutFromSettings, logoFromSettings } from "./settings.ts";
 import type { RoomConfig } from "./types.ts";
 
 const teams = [
@@ -10,6 +10,19 @@ const teams = [
 ];
 
 const types = (rooms: RoomConfig[]) => rooms.map((r) => r.type);
+
+describe("logoFromSettings", () => {
+  const png = "data:image/png;base64,AAAA";
+  it("carries the colour and an uploaded picture to the wall sign", () => {
+    expect(logoFromSettings({ logo_color: "#3f7fd0", logo_image: png })).toEqual({ color: "#3f7fd0", image: png });
+    expect(layoutFromSettings({ logo_image: png }, []).logo).toEqual({ image: png });
+  });
+  it("ignores an empty value or anything that is not an image data URL", () => {
+    expect(logoFromSettings({ logo_image: "" })).toEqual({});
+    expect(logoFromSettings({ logo_image: "https://example.com/x.png" })).toEqual({});
+    expect(logoFromSettings({ logo_image: "data:text/html,<b>x</b>" })).toEqual({});
+  });
+});
 
 describe("layoutFromSettings", () => {
   it("empty settings: lobby, one room per team with members, lounge with every item, kitchen", () => {
