@@ -134,8 +134,9 @@ export function drawItem(env: Env, it: Item): void {
       break;
     }
     case "dining": {
-      g.box(x + 0.05, y + 0.1, 0.72, 2.9, 0.8, 0.07, T.desk);
-      g.box(x + 0.15, y + 0.4, 0, 0.1, 0.1, 0.72, T.deskLeg); g.box(x + 2.75, y + 0.4, 0, 0.1, 0.1, 0.72, T.deskLeg);
+      // the kitchen floor is always light, so the table is a mid wood in every style (a light desk colour vanished into it)
+      g.box(x + 0.05, y + 0.1, 0.72, 2.9, 0.8, 0.07, "#6f4e2f", { top: "#9a7449" });
+      g.box(x + 0.15, y + 0.4, 0, 0.1, 0.1, 0.72, "#4a3320"); g.box(x + 2.75, y + 0.4, 0, 0.1, 0.1, 0.72, "#4a3320");
       g.box(x + 1.3, y + 0.35, 0.79, 0.3, 0.3, 0.06, "#f5f5f5"); g.dot(x + 1.45, y + 0.5, 0.9, 4, "#e67e22"); // fruit bowl
       for (let i = 0; i < 3; i++) for (const yy of [y - 0.7, y + 1.3]) { g.box(x + 0.46 + i, yy + 0.16, 0, 0.08, 0.08, 0.42, "#777"); g.ellipse(x + 0.5 + i, yy + 0.2, 0.44, 9, 5, shade(T.chair, 0.1)); }
       break;

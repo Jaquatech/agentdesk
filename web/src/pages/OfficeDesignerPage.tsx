@@ -5,11 +5,13 @@ import { Field } from "../components/ui.tsx";
 import { Choice } from "../components/inputs.tsx";
 import { Page, Section } from "../components/page.tsx";
 import { ITEMS, ROOM_TYPES } from "../office/catalog.ts";
-import { LOGO_COLORS, LOGO_GLYPHS, LOGO_SHAPES, shrinkImage } from "../office/logo.ts";
+import { logoFromSettings } from "../office/settings.ts";
+import { LOGO_COLORS,LOGO_GLYPHS, LOGO_SHAPES, shrinkImage } from "../office/logo.ts";
 import { LogoMark } from "../office/LogoMark.tsx";
 import { THEMES, THEME_IDS } from "../office/themes.ts";
 import type { Config, OfficeAgent, TeamInfo } from "../office/types.ts";
 import { OfficeView } from "../office/view.ts";
+import { RoomButtons } from "@/components/RoomButtons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -32,7 +34,7 @@ const KEYS = ["office_style", "office_mascot", "company_name", "logo_color", "lo
 
 function configFor(s: Record<string, string>, rooms: DesignRoom[]): Config {
   return {
-    theme: s.office_style, company: s.company_name || "AgentDesk", logo: s.logo_color ? { color: s.logo_color } : {},
+    theme: s.office_style, company: s.company_name || "AgentDesk", logo: logoFromSettings(s),
     mascot: s.office_mascot !== "false", rooms: rooms.map((r) => ({ ...r })),
   };
 }
@@ -264,14 +266,7 @@ export function OfficeDesignerPage({ onChanged }: { onChanged: () => void }) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-3 self-start lg:sticky lg:top-0">
-          <div role="group" aria-label="Preview rooms" className="flex flex-wrap gap-1.5">
-            <Button type="button" size="sm" variant={selected === null ? "default" : "outline"} aria-pressed={selected === null} onClick={() => setSelected(null)}>Whole office</Button>
-            {rooms.map((r) => (
-              <Button key={r.id} type="button" size="sm" variant={selected === r.id ? "default" : "outline"} aria-pressed={selected === r.id} onClick={() => setSelected(r.id)}>
-                <span aria-hidden="true">{ROOM_TYPES[r.type].icon}</span> {r.name}
-              </Button>
-            ))}
-          </div>
+          <RoomButtons label="Preview rooms" rooms={rooms.map((r) => ({ id: r.id, name: r.name, icon: ROOM_TYPES[r.type].icon }))} value={selected} onChange={setSelected} />
           <Preview config={config} agents={agents} focus={selected} />
           <details className="rounded-lg border p-3 text-sm">
             <summary className="cursor-pointer font-medium">What gets saved</summary>

@@ -97,6 +97,8 @@ export interface RoomConfig {
 export interface LogoConfig {
   color?: string;
   glyph?: string;
+  /** An uploaded picture as a `data:image/` URL; drawn instead of the generated emblem. */
+  image?: string;
 }
 
 export interface Config {

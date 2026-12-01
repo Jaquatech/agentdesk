@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Office: a logo picture uploaded in the Office designer shows on the lobby wall sign again (the sign only read the colour). The kitchen tables are a mid wood so they stand out from the light floor in every style.
+- Office: the room buttons above the office (Office page, home page, chat) look and behave like those in the Office designer and follow the light and dark theme.
 - Running tasks: History fills the rest of the window (at least 32rem) and its Done, Released and Archive tabs list the newest finished task first. A stopped task shows the same red step on the board card and in the side panel. The top strip says "needs your OK" (not "waiting for checks") when an agent waits for approval.
 - Backlog & PIs, Releases: one list of released sprints of every PI, newest release first, each with its PI (a link to the PI, where release notes and "Reopen PI" are) and release date and time. Release times show in local time (they were UTC). Acceptance criteria written as `- [ ]` show a read-only checkbox instead of the brackets.
 - Agents & teams starts at the left and its agent cards use the full width (up to 5 columns); "Approved in round 1" no longer leaves the "1" alone on a line. The chat header Team picker shows its whole text on desktop widths. In Scrum projects the chat page and empty state say requests go to the backlog. "Backlog page" is now "Backlog & PIs" in the chat message and the built-in pages (existing pages are not changed).
