@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { groupsByTab, type Overview, type Pi, type Sprint } from "./model.ts";
+import { groupsByTab, stoppedTasks, stoppedText, type Overview, type Pi, type Sprint } from "./model.ts";
 
 const pi = (id: number, status: Pi["status"] = "active") => ({ id, name: `PI ${id}`, goal: "", status, usage: null }) satisfies Pi;
 const sprint = (number: number, status: Sprint["status"], pi_id: number | null, released_at: string | null = null) => ({ id: number, number, status, pi_id, released_at }) as Sprint;
@@ -45,5 +45,22 @@ describe("groupsByTab", () => {
     expect(numbers(tabs.coming)).toEqual([[1]]);
     expect(numbers(tabs.current)).toEqual([[2]]);
     expect(tabs.releases.map((s) => s.number)).toEqual([3]);
+  });
+});
+
+describe("stoppedTasks", () => {
+  const t = (...status: string[]) => status.map((s) => ({ status: s }));
+  it("counts tasks that are not merged once none is working", () => {
+    expect(stoppedTasks(t("cancelled"))).toBe(1);
+    expect(stoppedTasks(t("merged", "failed", "needs_attention", "cancelled"))).toBe(3);
+  });
+  it("is 0 while a task works, when all merged, or without tasks", () => {
+    expect(stoppedTasks(t("cancelled", "building"))).toBe(0);
+    expect(stoppedTasks(t("merged", "merged"))).toBe(0);
+    expect(stoppedTasks([])).toBe(0);
+  });
+  it("words one and many", () => {
+    expect(stoppedText(1)).toBe("1 stopped task. Retry it, or close the sprint.");
+    expect(stoppedText(2)).toBe("2 stopped tasks. Retry them, or close the sprint.");
   });
 });

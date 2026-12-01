@@ -33,7 +33,14 @@ export const KIND: Record<string, string> = { backlog: "product manager", refine
 export const STEP: Record<string, string> = { product: "product manager drafting", architect: "architect adding technical notes", estimate: "developer estimating" };
 export const tokens = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n));
 export const sprintName = (s: Sprint) => (/^sprint\b/i.test(s.name) ? s.name : `Sprint ${s.number}: ${s.name}`);
-export const isLive = (s: Sprint) => s.status === "active" || s.status === "done";
+const WORKING = ["proposed", "queued", "building", "verifying", "reviewing"];
+/** Tasks of an active sprint that are not merged, when none is still working; 0 otherwise. */
+export function stoppedTasks(tasks: { status: string }[]): number {
+  if (!tasks.length || tasks.some((t) => WORKING.includes(t.status))) return 0;
+  return tasks.filter((t) => t.status !== "merged").length;
+}
+export const stoppedText = (n: number) => `${n} stopped task${n > 1 ? "s" : ""}. Retry ${n > 1 ? "them" : "it"}, or close the sprint.`;
+export const isLive =(s: Sprint) => s.status === "active" || s.status === "done";
 export const same = (a: Sel | null, b: Sel) => !!a && a.k === b.k && a.id === b.id;
 
 export const TABS: { id: Tab; label: string; hint: string }[] = [

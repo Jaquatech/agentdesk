@@ -586,13 +586,46 @@ ${PLAN_WIKI_LINES.slice(1)}`;
       this.running.set(t.id, ctrl);
       const workerId = worker.id;
       this.busyAgents.add(workerId);
-      this.runTask(t.id, ctrl.signal).finally(() => {
-        this.busyAgents.delete(workerId);
-        this.running.delete(t.id);
-        if (t.sprint_id) void this.scrum?.settle(t.sprint_id);
-        this.tick();
-      });
+      const release = () => this.freeSlot(t.id, ctrl, workerId, t.sprint_id);
+      this.releases.set(t.id, release);
+      this.runTask(t.id, ctrl.signal)
+        .catch((err) => this.runCrashed(t.id, ctrl.signal, err))
+        .finally(release);
     }
+  }
+
+  /** Public so a test can shorten it: how long a run may take to end after Stop before its slot is freed anyway. */
+  stopGraceMs = 15000;
+  /** The slot-freeing function of each task's current run. */
+  private releases = new Map<number, () => void>();
+
+  /**
+   * Frees a task's slot (its desk and its place in `running`). Does nothing unless `ctrl` is still the run
+   * that holds it, so a run that ends late cannot free a newer run's slot.
+   */
+  private freeSlot(taskId: number, ctrl: AbortController, workerId: number, sprintId: number | null) {
+    if (this.running.get(taskId) !== ctrl) return;
+    this.running.delete(taskId);
+    this.releases.delete(taskId);
+    this.busyAgents.delete(workerId);
+    if (this.stopped) return;
+    if (sprintId) void this.scrum?.settle(sprintId);
+    this.tick();
+  }
+
+  /** runTask threw out of its own error handling: the task must not stay "building". */
+  private runCrashed(taskId: number, signal: AbortSignal, err: unknown) {
+    const message = String((err as Error)?.message ?? err);
+    try {
+      if (!signal.aborted && ["queued", "building", "verifying", "reviewing"].includes(this.task(taskId).status)) {
+        this.db.prepare("UPDATE tasks SET status = 'failed', error = ?, updated_at = datetime('now') WHERE id = ?").run(message, taskId);
+      }
+    } catch { /* the database may be closed */ }
+    try {
+      const t = this.task(taskId);
+      bus.publish({ type: "task", chatId: t.chat_id, task: t });
+    } catch { /* nothing to publish */ }
+    console.error(`Task ${taskId} stopped unexpectedly`);
   }
 
   private isAgentReserved(agentId: number) {
@@ -602,9 +635,15 @@ ${PLAN_WIKI_LINES.slice(1)}`;
 
   cancel(taskId: number) {
     const ctrl = this.running.get(taskId);
-    if (ctrl) ctrl.abort();
     const t = this.task(taskId);
-    if (["proposed", "queued", "interrupted", "needs_attention", "failed", "approved"].includes(t.status) || ctrl) {
+    if (ctrl) {
+      ctrl.abort();
+      // A run that never returns after Stop must not keep the developer busy or block Retry.
+      const release = this.releases.get(taskId);
+      if (release) setTimeout(release, this.stopGraceMs).unref();
+    }
+    // Any status but the final ones, also with nothing running behind it (a "building" task left by a lost run).
+    if (!["merged", "cancelled"].includes(t.status)) {
       this.updateTask(taskId, { status: "cancelled" });
       if (t.sprint_id) void this.scrum?.settle(t.sprint_id);
       this.tick(); // a task that waited for this one can start
@@ -648,14 +687,17 @@ ${PLAN_WIKI_LINES.slice(1)}`;
     const afterBuild = json.parse<string[]>(project.after_build ?? "[]", []);
     const paths = [...json.parse<string[]>(t.paths, []), ...json.parse<string[]>(project.allowed_paths, [])];
     const shell = (project.shell || "auto") as ShellKind;
-    const say = (text: string, agentId?: number) => this.postMessage(t.chat_id, "event", text, agentId);
+    // A stopped run is abandoned: whatever it still finishes must not change the task (a retry may own it by now).
+    const update = (fields: Partial<TaskRow>) => signal.aborted ? this.task(taskId) : this.updateTask(taskId, fields);
+    const say = (text: string, agentId?: number) => { if (!signal.aborted) this.postMessage(t.chat_id, "event", text, agentId); };
 
     try {
       await ensureProjectCheckout(project);
       // A sprint task starts from, is reviewed against and merges into its sprint branch.
       const sprint = t.sprint_id ? this.db.prepare("SELECT * FROM sprints WHERE id = ?").get(t.sprint_id) as { id: number; branch: string; number: number } | undefined : undefined;
       const { wt, branch } = await ensureWorktree(project, join(this.dataDir, "worktrees"), t.slug, false, sprint?.branch);
-      t = this.updateTask(taskId, { branch, worktree: wt, status: "building" });
+      if (signal.aborted) return;
+      t = update({ branch, worktree: wt, status: "building" });
       if (sprint) await syncBranch(wt, sprint.branch);
       else {
         // ensureWorktree fetched just now, so origin/<base> is current.
@@ -676,7 +718,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
       let delivered = t.round > 0 || t.commit_sha ? t.summary : "";
       for (let round = t.round; ; round++) {
         if (signal.aborted) return;
-        t = this.updateTask(taskId, { status: "building", round });
+        t = update({ status: "building", round });
         say(round === 0 ? `${worker.name} started **${t.title}**` : `${worker.name} works on review round ${round + 1} of **${t.title}**`, worker.id);
 
         const prompt = buildWorkerPrompt({ title: t.title, spec: t.spec, branch, round, feedback, paths, verify, afterBuild, envForChecks: !!project.checks_env_file });
@@ -685,7 +727,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         const built = await this.callAgent({ agent: worker, kind: "build", chatId: t.chat_id, taskId, round, cwd: wt, prompt, mode: "write", signal, wiki: "job", ownCommands });
         if (signal.aborted) return;
         if (!built.ok) throw new Error(`${worker.name} did not finish: ${built.error ?? "unknown error"}`);
-        this.updateTask(taskId, { summary: built.summary });
+        update({ summary: built.summary });
 
         // The project's after-build commands (e.g. a lockfile refresh developers are not allowed to run): their changes are committed with the round.
         for (const cmd of afterBuild) {
@@ -696,6 +738,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         }
 
         const commit = await commitChanges(wt, `${t.title}${round ? ` (round ${round + 1})` : ""}\n\n${built.summary.slice(0, 2000)}`, paths);
+        if (signal.aborted) return;
         if (commit.outside.length) {
           throw new Error(`Changed files outside the allowed paths, nothing committed: ${commit.outside.join(", ")}`);
         }
@@ -706,11 +749,13 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         }
         if (commit.committed) delivered = delivered && round > 0 ? `${delivered}\n\nRound ${round + 1}: ${built.summary.slice(0, 1500)}` : built.summary.slice(0, 3000);
         const summary = delivered || built.summary;
-        this.updateTask(taskId, { summary });
-        this.updateTask(taskId, { commit_sha: await headSha(wt) });
+        update({ summary });
+        const sha = await headSha(wt);
+        if (signal.aborted) return;
+        update({ commit_sha: sha });
 
         // Verify: every command must pass.
-        this.updateTask(taskId, { status: "verifying" });
+        update({ status: "verifying" });
         this.activity(worker.id, "waiting", "running checks", taskId, t.chat_id);
         let failure = "", setupIssue: string | undefined;
         if (verify.length) ({ failure, setupProblem: setupIssue } = await this.runChecks(taskId, t.chat_id, worker, round, verify, shell, wt, signal, project));
@@ -719,18 +764,18 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         if (failure && setupIssue) {
           // Nothing the developer changes in the code can fix this: stop now instead of spending more rounds.
           const error = `A check cannot pass because of the project setup, not the code: ${setupIssue}\n\n${failure}\n\nFix it in the project settings (Verify, Setup or Env file for checks), then press Retry.`;
-          this.updateTask(taskId, { status: "needs_attention", error, feedback: "" });
+          update({ status: "needs_attention", error, feedback: "" });
           say(`Checks cannot pass on **${t.title}**: ${setupIssue} This is a project setup problem, so it was not sent back to ${worker.name}. Fix it in the project settings and press Retry.`);
           return;
         }
         if (failure) {
           feedback = `## Verify failed\n${failure}\nFix the cause; do not weaken or skip the check.`;
           if (round >= maxRounds) {
-            this.updateTask(taskId, { status: "needs_attention", error: failure, feedback });
+            update({ status: "needs_attention", error: failure, feedback });
             say(`Checks failed on **${t.title}** and no rounds are left:\n${failure}`);
             return;
           }
-          this.updateTask(taskId, { feedback });
+          update({ feedback });
           say(`Checks failed on **${t.title}**; sending it back to ${worker.name}.`);
           continue;
         }
@@ -738,12 +783,13 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         // Review.
         const reviewer = this.pickAgent("reviewer", { teamId: teamOfChat(this.db, t.chat_id), preferred: t.reviewer_id });
         if (!reviewer) {
-          await this.finishApproved(project, t, wt, branch, summary, "(no reviewer agent configured)", sprint?.id);
+          await this.finishApproved(project, t, wt, branch, summary, "(no reviewer agent configured)", sprint?.id, signal);
           return;
         }
-        this.updateTask(taskId, { status: "reviewing", reviewer_id: reviewer.id });
+        update({ status: "reviewing", reviewer_id: reviewer.id });
         const base = sprint ? sprint.branch : await comparisonRef(project, wt);
         const diffStat = await diffAgainstBase(wt, base);
+        if (signal.aborted) return;
         const specs = t.spec + (feedback ? `\n\n### Round ${round + 1} feedback\n${feedback}` : "");
         const reviewed = await this.callAgent({
           agent: reviewer, kind: "review", chatId: t.chat_id, taskId, round, cwd: wt, mode: "read", output: REVIEW_TOOL, signal,
@@ -754,20 +800,20 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         const verdict = String(reviewed.output.verdict) === "approve" ? "approve" : "changes";
         const reviewText = String(reviewed.output.review ?? "");
         const fixes = (reviewed.output.fixes as string[] | undefined) ?? [];
-        this.updateTask(taskId, { verdict, review: reviewText });
+        update({ verdict, review: reviewText });
         say(`${reviewer.name} reviewed **${t.title}**: **${verdict}**\n\n${reviewText}${fixes.length ? `\n\n**Fixes**\n${fixes.map((f) => `- ${f}`).join("\n")}` : ""}`, reviewer.id);
 
         if (verdict === "approve") {
-          this.updateTask(taskId, { feedback: "" });
-          await this.finishApproved(project, this.task(taskId), wt, branch, summary, reviewText, sprint?.id);
+          update({ feedback: "" });
+          await this.finishApproved(project, this.task(taskId), wt, branch, summary, reviewText, sprint?.id, signal);
           return;
         }
         feedback = `## Review round ${round + 1} (${reviewer.name})\n${fixes.length ? fixes.map((f) => `- ${f}`).join("\n") : reviewText}`;
         if (round >= maxRounds) {
-          this.updateTask(taskId, { status: "needs_attention", error: "Reviewer still asks for changes after the last round", feedback });
+          update({ status: "needs_attention", error: "Reviewer still asks for changes after the last round", feedback });
           return;
         }
-        this.updateTask(taskId, { feedback });
+        update({ feedback });
       }
     } catch (err) {
       if (signal.aborted) return;
@@ -911,7 +957,8 @@ ${PLAN_WIKI_LINES.slice(1)}`;
     await next;
   }
 
-  private async finishApproved(project: ProjectRow, t: TaskRow, wt: string, branch: string, summary: string, review: string, sprintId?: number) {
+  private async finishApproved(project: ProjectRow, t: TaskRow, wt: string, branch: string, summary: string, review: string, sprintId?: number, signal?: AbortSignal) {
+    if (signal?.aborted) return;
     if (sprintId) return this.mergeIntoSprint(project, t, sprintId, summary);
     let pr = t.pr_url;
     if (getSettings(this.db).push_and_pr === "true" && process.env.AGENTDESK_DEMO !== "1") {
@@ -922,6 +969,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         this.postMessage(t.chat_id, "event", `Push / PR for **${t.title}** failed: ${(err as Error).message}`);
       }
     }
+    if (signal?.aborted) return;
     this.updateTask(t.id, { status: "approved", pr_url: pr || "" });
     // The message carries the task's Merge button, so the chat where the work was asked for can merge it.
     this.postMessage(t.chat_id, "event", `**${t.title}** is ready to merge${pr ? ` · [pull request](${pr})` : ""}.`, undefined, { merge_ids: [t.id] });
@@ -997,7 +1045,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         if (!ctrl.signal.aborted) this.updateTask(id, { status: "approved" });
         this.postMessage(task.chat_id, "event", `Bringing **${task.title}** up to date failed: ${(err as Error).message}`);
       } finally {
-        this.running.delete(id);
+        if (this.running.get(id) === ctrl) this.running.delete(id);
       }
       if (!this.stopped) this.tick();
     }
@@ -1036,6 +1084,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
     }
     if (problem) {
       await putBack();
+      if (signal.aborted) return;
       this.updateTask(t.id, { status: "approved" });
       say(`**${t.title}** was not checked against **${merged.title}**: ${problem.replace(/\.$/, "")}. Its branch is unchanged. This is not a code problem; see the project settings.`);
       return;
@@ -1048,6 +1097,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
     // Only a branch AgentDesk has pushed itself (it has a pull request), and only while pushing is switched on.
     if (r.merged && t.pr_url && getSettings(this.db).push_and_pr === "true" && process.env.AGENTDESK_DEMO !== "1") {
       await pushBranch(project, t.worktree, t.branch);
+      if (signal.aborted) return;
     }
     this.updateTask(t.id, { status: "approved" });
     if (r.merged) say(`**${t.title}** is up to date with **${merged.title}**${verify.length ? " and its checks still pass" : ""}.`);

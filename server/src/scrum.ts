@@ -53,6 +53,7 @@ export class Scrum {
   private queues = new Map<number, Promise<unknown>>();
   private working = new Set<string>();
   private stalled = new Set<number>();
+  private closing = new Set<number>();
 
   constructor(private db: DB, private orch: Orchestrator) {}
 
@@ -103,7 +104,11 @@ export class Scrum {
     const ready = count("SELECT COUNT(*) AS n FROM backlog_items WHERE project_id = ? AND status = 'ready' AND sprint_id IS NULL");
     const items = count("SELECT COUNT(*) AS n FROM backlog_items WHERE project_id = ? AND status != 'dropped'");
     if (active) {
-      const t = this.db.prepare("SELECT COUNT(*) AS n, SUM(status = 'merged') AS merged FROM tasks WHERE sprint_id = ?").get(active.id) as { n: number; merged: number | null };
+      const t = this.db.prepare("SELECT COUNT(*) AS n, SUM(status = 'merged') AS merged, SUM(status IN ('proposed','queued','building','verifying','reviewing')) AS working FROM tasks WHERE sprint_id = ?").get(active.id) as { n: number; merged: number | null; working: number | null };
+      const stopped = t.n - (t.merged ?? 0);
+      if (t.n && !t.working && stopped) {
+        return { step: "sprint", text: `Sprint ${active.number} "${active.name}" has ${stopped} stopped task${stopped > 1 ? "s" : ""}. Retry ${stopped > 1 ? "them" : "it"}, or close the sprint.`, sprint_id: active.id };
+      }
       return { step: "sprint", text: `Sprint ${active.number} "${active.name}" is running: ${t.merged ?? 0} of ${t.n} items merged.`, sprint_id: active.id };
     }
     if (done) return { step: "release", text: `Sprint ${done.number} "${done.name}" is complete. Next: optional security review, then Release.`, sprint_id: done.id };
@@ -479,19 +484,19 @@ Anything the story and the technical notes do not ask for.`;
 
   // ---------- finishing a sprint ----------
 
-  /** Called whenever a sprint task stops: the sprint is complete when every task merged (or was cancelled). */
+  /** Called whenever a sprint task stops: the sprint is complete when every task merged. A stopped (cancelled) task is not done work. */
   async settle(sprintId: number) {
     const s = this.sprint(sprintId);
-    if (s.status !== "active") return;
+    if (s.status !== "active" || this.closing.has(sprintId)) return;
     const tasks = this.db.prepare("SELECT status FROM tasks WHERE sprint_id = ?").all(sprintId) as { status: string }[];
     if (tasks.some((t) => RUNNING.includes(t.status)) || this.orch.activeTaskIds().some((id) => this.orch.task(id)?.sprint_id === sprintId)) {
       this.stalled.delete(sprintId);
       return;
     }
-    if (tasks.every((t) => TERMINAL.includes(t.status))) return this.finish(sprintId);
+    if (tasks.every((t) => t.status === "merged")) return this.finish(sprintId);
     if (!this.stalled.has(sprintId)) {
       this.stalled.add(sprintId);
-      const n = tasks.filter((t) => !TERMINAL.includes(t.status)).length;
+      const n = tasks.filter((t) => t.status !== "merged").length;
       this.orch.postMessage(this.ensureSprintChat(sprintId), "event",
         `Sprint ${s.number} has ${n} task${n > 1 ? "s" : ""} that stopped. Retry ${n > 1 ? "them" : "it"}, or close the sprint to send unfinished items back to the backlog.`);
     }
@@ -504,11 +509,16 @@ Anything the story and the technical notes do not ask for.`;
     if (s.status !== "active") throw new Failure(`Sprint is ${s.status}`);
     const project = this.project(s.project_id);
     const tasks = this.db.prepare("SELECT * FROM tasks WHERE sprint_id = ?").all(sprintId) as TaskRow[];
-    for (const t of tasks) {
-      if (TERMINAL.includes(t.status)) continue;
-      this.orch.cancel(t.id);
-      if (t.branch) await removeWorktree(project, t.worktree, t.branch, true).catch(() => {});
-      this.db.prepare("UPDATE tasks SET status = 'cancelled', worktree = '' WHERE id = ?").run(t.id);
+    this.closing.add(sprintId); // stopping the tasks one by one must not post "tasks that stopped"
+    try {
+      for (const t of tasks) {
+        if (TERMINAL.includes(t.status)) continue;
+        this.orch.cancel(t.id);
+        if (t.branch) await removeWorktree(project, t.worktree, t.branch, true).catch(() => {});
+        this.db.prepare("UPDATE tasks SET status = 'cancelled', worktree = '' WHERE id = ?").run(t.id);
+      }
+    } finally {
+      this.closing.delete(sprintId);
     }
     await this.finish(sprintId);
     return this.sprint(sprintId);

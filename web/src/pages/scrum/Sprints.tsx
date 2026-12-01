@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { type Sprint, type Pi, type Overview, type Preview, type Sel, type Tab, type Group, sprintName, isLive, same, sprintOfTask } from "./model.ts";
+import { type Sprint, type Pi, type Overview, type Preview, type Sel, type Tab, type Group, sprintName, isLive, same, sprintOfTask, stoppedTasks, stoppedText } from "./model.ts";
 import { UsageLine } from "./UsageLine.tsx";
 import { localTime } from "../../lib/localTime.ts";
 
@@ -163,6 +163,7 @@ function SprintDetail({ s, data, reload, onTask }: { s: Sprint; data: Overview; 
   const tasks = data.tasks.filter((t) => t.sprint_id === s.id);
   const merged = tasks.filter((t) => t.status === "merged").length;
   const pi = data.pis.find((p) => p.id === s.pi_id);
+  const stopped = stoppedTasks(tasks);
   const act = async (fn: () => Promise<unknown>) => { setBusy(true); setError(""); try { await fn(); reload(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); } };
   return (
     <div className="flex flex-col gap-4 overflow-auto p-5">
@@ -182,6 +183,9 @@ function SprintDetail({ s, data, reload, onTask }: { s: Sprint; data: Overview; 
       </div>
       <UsageLine u={s.usage} />
 
+      {s.status === "active" && stopped > 0 && (
+        <p className="text-sm">Sprint {s.number} "{s.name}" has {stoppedText(stopped)}</p>
+      )}
       {s.status === "active" && (
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" disabled={busy} onClick={() => confirm("Close this sprint now? Unfinished items go back to the backlog.") && act(() => post(`/api/sprints/${s.id}/close`))}>Close sprint</Button>
