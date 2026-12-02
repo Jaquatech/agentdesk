@@ -17,6 +17,7 @@
 - Server data for a running task's status: `GET /api/tasks/:id` returns `phase` (what the pipeline is doing now, kept in memory) and `live` (tokens and cost of the steps so far), and the live events `run` and `phase` are published. The task export of a running task now has its steps so far, each with its time, the start time of every run, and "attempt N" when a round has several runs of one kind.
 
 ### Fixed
+- The Latest status box no longer says "Waiting for the first answer" while the run is already working. It says Working, Thinking, Writing an answer, or "Starting, waiting for the model".
 
 - The architect's technical notes are no longer cut silently at 8000 characters. Up to 40000 are stored whole; longer notes are cut with a visible "Cut off" line and a chat message, and saving longer notes by hand is refused with the length. The task export and run transcripts keep the longer text (60000 characters). Notes over 8000 characters add up to about 8000 tokens to the estimate, build and review prompts.
 - Saving a task's wiki page no longer empties the task's spec, summary or review when they contain `## ` headings of their own (every Scrum task spec does). Only the page's own headings end a section.

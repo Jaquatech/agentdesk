@@ -200,7 +200,7 @@ function StatusBox({ status }: { status: RunStatus }) {
           {run && (
             <>
               <div className="text-xs text-muted-foreground">{run.agent} · {run.label} · started {run.started}</div>
-              {run.message ? <p className="line-clamp-3 whitespace-pre-wrap" title={run.message}>{run.message}</p> : <p className="text-muted-foreground">Waiting for the first answer</p>}
+              {run.message ? <p className="line-clamp-3 whitespace-pre-wrap" title={run.message}>{run.message}</p> : <p className="text-muted-foreground">{run.activity}</p>}
               {run.tool && <div className="truncate font-mono text-xs" title={run.tool}>Last tool: {run.tool}</div>}
               {run.updated && <div className="text-xs text-muted-foreground">Updated {run.updated} ago</div>}
             </>
