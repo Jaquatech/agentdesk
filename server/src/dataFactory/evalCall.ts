@@ -44,7 +44,7 @@ const failure = (error: string, budget?: boolean): EvalCallResult =>
  * and is recorded in `runs` with kind 'eval', so Usage shows it.
  */
 export async function evalCall(db: DB, vault: Vault, o: EvalCallInput): Promise<EvalCallResult> {
-  const blocked = overBudget(db);
+  const blocked = overBudget(db, null, o.projectId);
   if (blocked) return failure(blocked, true);
 
   const p = db.prepare("SELECT * FROM providers WHERE id = ?").get(o.providerId) as ProviderRow | undefined;

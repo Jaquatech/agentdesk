@@ -10,6 +10,7 @@ import { testProvider, secretValue, DEFAULT_BASE_URL, type ProviderRow } from ".
 import { ROLE_TEMPLATES } from "./orchestrator/prompts.ts";
 import { setAgentTeams } from "./teams.ts";
 import { galleryForUi } from "./gallery.ts";
+import { parseLimit } from "./budget.ts";
 import { DEFAULT_WORKER_TOOLS } from "./engines/types.ts";
 import { deleteChatFiles } from "./attachments.ts";
 import { DEFAULT_RULES, FIELD_RANGE, RULE_FIELDS, parseRules } from "./attachmentRules.ts";
@@ -268,12 +269,29 @@ export function registerRoutes(app: FastifyInstance, db: DB, vault: Vault, orch:
       const n = Math.round(Number(raw));
       db.prepare("UPDATE projects SET chat_history_messages = ? WHERE id = ?").run(!raw || !Number.isFinite(n) || n <= 0 ? 0 : historyWindow(n), projectId);
     }
+    // Spending limits of this project: empty or null = not set, 0 = no limit, else dollars. Validated by `projectLimitError`.
+    for (const col of ["budget_day_usd", "budget_sprint_usd"] as const) {
+      if (b[col] === undefined) continue;
+      const v = parseLimit(b[col], col);
+      if (v.ok) db.prepare(`UPDATE projects SET ${col} = ? WHERE id = ?`).run(v.value, projectId);
+    }
+  };
+  /** A plain sentence when a project limit in the request is not empty or a number >= 0. */
+  const projectLimitError = (b: Body): string | null => {
+    for (const [col, label] of [["budget_day_usd", "The daily limit"], ["budget_sprint_usd", "The sprint limit"]] as const) {
+      if (b[col] === undefined) continue;
+      const v = parseLimit(b[col], label);
+      if (!v.ok) return v.error;
+    }
+    return null;
   };
   app.post("/api/projects", async (req, reply) => {
     const f = projectFields(req.body as Body);
     if (!f.name) return bad(reply, "Name is required");
     if (!f.path) return bad(reply, "Folder is required");
     if (f.source !== "local" && !f.repo_url) return bad(reply, "Repository URL is required");
+    const limitProblem = projectLimitError(req.body as Body);
+    if (limitProblem) return bad(reply, limitProblem);
     if (!validEnvFileName(f.checks_env_file) || !validEnvFileName(f.checks_env_target)) return bad(reply, "Env file for checks must be a file name inside the project folder, for example .env.test (and so must Copy as)");
     try {
       const info = db.prepare(`INSERT INTO projects (name, source, path, repo_url, base_branch, shell, setup, verify, after_build, allowed_paths, context, team_id, planner_id, checks_env_file, checks_env_target)
@@ -286,6 +304,8 @@ export function registerRoutes(app: FastifyInstance, db: DB, vault: Vault, orch:
   app.put("/api/projects/:id", async (req, reply) => {
     const f = projectFields(req.body as Body);
     if (!validEnvFileName(f.checks_env_file) || !validEnvFileName(f.checks_env_target)) return bad(reply, "Env file for checks must be a file name inside the project folder, for example .env.test (and so must Copy as)");
+    const limitProblem = projectLimitError(req.body as Body);
+    if (limitProblem) return bad(reply, limitProblem);
     try {
       db.prepare(`UPDATE projects SET name = @name, source = @source, path = @path, repo_url = @repo_url, base_branch = @base_branch,
         shell = @shell, setup = @setup, verify = @verify, after_build = @after_build, allowed_paths = @allowed_paths, context = @context, team_id = @team_id, planner_id = @planner_id,

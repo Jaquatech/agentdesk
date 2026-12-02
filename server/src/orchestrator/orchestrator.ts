@@ -240,7 +240,10 @@ export class Orchestrator {
   }): Promise<EngineResult> {
     // Spending limits: refuse before anything is spent.
     const taskSprint = o.taskId ? (this.db.prepare("SELECT sprint_id FROM tasks WHERE id = ?").get(o.taskId) as { sprint_id: number | null } | undefined)?.sprint_id : undefined;
-    const stop = overBudget(this.db, o.sprintId ?? taskSprint);
+    const budgetProject = o.projectId
+      ?? (o.chatId ? (this.db.prepare("SELECT project_id FROM chats WHERE id = ?").get(o.chatId) as { project_id: number } | undefined)?.project_id : undefined)
+      ?? (o.taskId ? (this.db.prepare("SELECT project_id FROM tasks WHERE id = ?").get(o.taskId) as { project_id: number } | undefined)?.project_id : undefined);
+    const stop = overBudget(this.db, o.sprintId ?? taskSprint, budgetProject);
     if (stop) return { ok: false, summary: "", turns: 0, costUsd: null, tokensIn: 0, cacheRead: 0, cacheWrite: 0, tokensOut: 0, seconds: 0, error: stop };
     const provider = resolveProvider(this.db, this.vault, o.agent);
     const project = o.chatId
@@ -363,7 +366,7 @@ export class Orchestrator {
     const settings = getSettings(this.db);
     const window = chatWindow(this.db, chatId);
     const dropped = rollupBatch(this.db, chatId, window);
-    if (dropped.length && !overBudget(this.db)) {
+    if (dropped.length && !overBudget(this.db, null, chat.project_id)) {
       const project = this.project(chat.project_id);
       const taken = clipRollup(dropped);
       const raw = String(settings.rollup_agent_id ?? "").trim();
@@ -581,7 +584,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         continue;
       }
       // Over a spending limit: the task waits (it stays queued) and starts when the limit is raised or the day turns.
-      const stop = overBudget(this.db, t.sprint_id);
+      const stop = overBudget(this.db, t.sprint_id, t.project_id);
       if (stop) {
         const key = `${t.id}:${stop.slice(0, 40)}:${new Date().toDateString()}`;
         if (!this.budgetTold.has(key)) { this.budgetTold.add(key); this.postMessage(t.chat_id, "event", `**${t.title}** is waiting. ${stop}`); }
