@@ -25,7 +25,7 @@ export function PageHeader({ title, purpose, facts, actions }: {
           ))}
         </dl>
       )}
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      {actions && <div className="flex max-w-full shrink-0 items-center gap-2">{actions}</div>}
     </header>
   );
 }
