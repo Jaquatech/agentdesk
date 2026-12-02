@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
-import { Building2, GitMerge, Milestone, NotebookPen, Paperclip, RotateCcw, ListChecks, MessageSquare, Play, Send, Trash2, Pencil } from "lucide-react";
+import { Building2, GitMerge, Kanban, Milestone, NotebookPen, Paperclip, RotateCcw, ListChecks, MessageSquare, Play, Send, Trash2, Pencil } from "lucide-react";
 import { ApiError, get, post, put, del, parseJson, uploadAttachment, useLiveEvents, useLoad, type Agent, type Chat, type Message, type Project, type Task, type Team } from "../api.ts";
 import { clearDraft, getDraft, mergeById, setDraft, withSuggestion } from "../lib/chatDraft.ts";
 import { acceptanceLines, draftState, newestDraftId, withChangeText,type DraftItem, type DraftPlan, type DraftState } from "../lib/draftItems.ts";
@@ -189,7 +189,7 @@ export function ChatPage({ chatId, tab = "chat", projects, onChanged }: { chatId
           ? "Talk to the product manager about what to build. New requests go to the backlog; nothing is built until you start a sprint."
           : "Talk to the planner about what to build. It answers, asks, and proposes tasks; nothing starts until you approve."}
         facts={project ? [{ value: project.name, label: "project" }] : undefined}
-        actions={<div className="flex flex-wrap items-center justify-end gap-2">
+        actions={<div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
         {!!data.usage?.tokens && (
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums" title={data.usage.last_prompt_chars > 0
             ? "Tokens of every call in this chat. The last prompt size is a rough count (about 4 characters per token) of the instructions and prompt on the latest call."
@@ -222,6 +222,11 @@ export function ChatPage({ chatId, tab = "chat", projects, onChanged }: { chatId
             <TabsTrigger value="office"><Building2 data-icon="inline-start" /> Office</TabsTrigger>
           </TabsList>
         </Tabs>
+        {project?.process === "scrum" && (
+          <Button asChild variant="outline" size="sm">
+            <a href={`#/scrum/${project.id}`}><Kanban data-icon="inline-start" /> Backlog & PIs</a>
+          </Button>
+        )}
         </div>} />
       <div className="flex min-h-0 flex-1 flex-col">
         {project?.process === "scrum" && <ScrumBar projectId={project.id} />}
@@ -634,7 +639,6 @@ function ScrumBar({ projectId }: { projectId: number }) {
     <div className="flex shrink-0 items-center gap-2 border-b bg-accent px-4 py-1.5 text-sm">
       <b>Scrum</b><span className="min-w-0 flex-1 truncate">{data.cycle.text}</span>
       <span className="hidden text-xs text-muted-foreground sm:inline">Ask for anything new; the product manager adds it to the backlog.</span>
-      <a href={`#/scrum/${projectId}`}>Backlog & PIs</a>
     </div>
   );
 }
