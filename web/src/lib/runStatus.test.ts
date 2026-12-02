@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDuration, latestMessage, latestTool, mergeEntries, runLabels, runStatus, updatedAgo, type Entry } from "./runStatus.ts";
+import { activityText, formatDuration, latestMessage, latestTool, mergeEntries, runLabels, runStatus, updatedAgo, type Entry } from "./runStatus.ts";
 
 const START = "2026-12-01 18:58:00";
 const startMs = Date.parse("2026-12-01T18:58:00Z");
@@ -66,5 +66,21 @@ describe("run status", () => {
     const s = runStatus({ phase: null, runs, entries: [{ t: 10_000, kind: "model", text: "Working" }, { t: 20_000, kind: "tool", tool: "read_file", input: { path: "a.ts" } }], now, quietSince: null, agentName: name });
     expect(s?.run).toMatchObject({ message: "Working", tool: "Read a.ts", updated: "less than a minute" });
     expect(s?.stalled).toBe(false);
+  });
+
+  it("says what a running run is doing", () => {
+    const head: Entry[] = [{ t: 0, kind: "instructions", text: "i" }, { t: 1, kind: "prompt", text: "p" }];
+    expect(activityText([])).toBe("Starting, waiting for the model");
+    expect(activityText(head)).toBe("Starting, waiting for the model");
+    // A tool call and no model text: never "waiting for the first answer".
+    const tool = activityText([...head, { t: 2, kind: "tool", tool: "read_file", input: { path: "a.ts" } }]);
+    expect(tool).toBe("Working");
+    expect(tool.toLowerCase()).not.toContain("first answer");
+    expect(activityText([...head, { t: 2, kind: "thinking", text: "hm" }])).toBe("Thinking");
+    expect(activityText([...head, { t: 2, kind: "tool", tool: "read_file" }, { t: 3, kind: "tool", tool: "result", output: "x" }])).toBe("Working");
+    expect(activityText([...head, { t: 2, kind: "model", text: "Done reading" }])).toBe("Writing an answer");
+    expect(activityText([...head, { t: 2, kind: "tool", tool: "read_file" }, { t: 3, kind: "model", text: "ok" }])).toBe("Writing an answer");
+    expect(activityText([...head, { t: 2, kind: "model", text: " " }])).toBe("Starting, waiting for the model");
+    expect(activityText([...head, { t: 2, kind: "tool", tool: "read_file" }, { t: 3, kind: "tool", tool: "finish" }])).toBe("Working");
   });
 });

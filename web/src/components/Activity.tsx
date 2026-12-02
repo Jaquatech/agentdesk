@@ -5,7 +5,7 @@ import { get, useLiveEvents, type Run } from "../api.ts";
 import { StatusBadge, ToneBadge, money } from "./ui.tsx";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Spinner } from "@/components/ui/spinner";
-import { FINISH, clockTime, describe, formatDuration, runLabels, startLabel, type Entry } from "../lib/runStatus.ts";
+import { FINISH, activityText, clockTime, describe, formatDuration, runLabels, startLabel, type Entry } from "../lib/runStatus.ts";
 import { utcMillis } from "../lib/localTime.ts";
 import { useNow } from "../lib/useNow.ts";
 import { cn } from "@/lib/utils";
@@ -191,7 +191,7 @@ export function TaskActivity({ taskId, runs, agentName, onNewRun }: {
                   </button>
                   {runOpen && (
                     entries.length ? <Steps entries={entries} showThinking={showThinking} startedAt={r.started_at} />
-                      : r.status === "running" ? <p className="px-2.5 py-1.5 text-xs text-muted-foreground">Waiting for the first answer…</p>
+                      : r.status === "running" ? <p className="px-2.5 py-1.5 text-xs text-muted-foreground">{activityText(entries)}…</p>
                       : <pre className="m-2 max-h-80 overflow-auto rounded-lg bg-terminal p-3 font-mono text-xs whitespace-pre-wrap text-terminal-foreground">{r.log || "No step log for this run (it ran before step logging was added)."}</pre>
                   )}
                   {runOpen && r.status !== "running" && runError(r) && !entries.some((e) => e.kind === "error") && (

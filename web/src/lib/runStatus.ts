@@ -57,6 +57,23 @@ export function latestTool(entries: Entry[]): string | null {
   return null;
 }
 
+export const STARTING_TEXT = "Starting, waiting for the model";
+
+/** What a running run is doing now, from its newest step (instructions and prompt do not count). */
+export function activityText(entries: Entry[]): string {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const e = entries[i];
+    if (e.kind === "instructions" || e.kind === "prompt") continue;
+    if (e.kind === "thinking") return "Thinking";
+    if (e.kind === "tool") {
+      if (e.tool === "result" || !FINISH.has(e.tool ?? "")) return "Working";
+      continue;
+    }
+    if (e.kind === "model" && e.text?.trim()) return "Writing an answer";
+  }
+  return entries.some((e) => e.kind === "tool") ? "Working" : STARTING_TEXT;
+}
+
 /** Fetched transcript plus the steps that arrived live meanwhile, without doubling any (a live step is newer than the last fetched one). */
 export function mergeEntries(fetched: Entry[], live: Entry[]): Entry[] {
   const last = fetched.at(-1)?.t ?? -1;
@@ -108,7 +125,7 @@ export type Phase = { text: string; since: number };
 
 export type RunStatus = {
   phase: { text: string; for: string } | null;
-  run: { agent: string; label: string; started: string; message: string | null; tool: string | null; updated: string | null } | null;
+  run: { agent: string; label: string; started: string; message: string | null; activity: string; tool: string | null; updated: string | null } | null;
   /** True when neither a phase nor a running run exists and it has stayed so for 10 seconds. */
   stalled: boolean;
 };
@@ -132,6 +149,7 @@ export function runStatus(o: {
       label: runLabels(o.runs).get(running.id) ?? running.kind,
       started: startLabel(running.started_at, o.now),
       message: latestMessage(o.entries),
+      activity: activityText(o.entries),
       tool: latestTool(o.entries),
       updated: (() => { const ms = updatedAgo(o.entries, running.started_at, o.now); return ms === null ? null : formatDuration(ms); })(),
     } : null,
