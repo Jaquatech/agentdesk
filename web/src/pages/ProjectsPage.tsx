@@ -5,6 +5,7 @@ import { get, post, put, del, parseJson, type Agent, type Project, type Team } f
 import { Field, FooterGap, Modal, ToneBadge } from "../components/ui.tsx";
 import { Choice, NoFillInput } from "../components/inputs.tsx";
 import { go } from "../App.tsx";
+import { limitValue } from "./usage/model.ts";
 import { Page } from "../components/page.tsx";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +24,7 @@ const join = (v: string) => parseJson<string[]>(v, []).join("\n");
 type VerifyHelp = { suggestions: { command: string; label: string }[]; setupSuggestions: { command: string; label: string }[]; envFiles: string[]; warnings: string[] };
 const NO_HELP: VerifyHelp = { suggestions: [], setupSuggestions: [], envFiles: [], warnings: [] };
 
-export function ProjectsPage({ openNew, onChanged }: { openNew: boolean; onChanged: () => void }) {
+export function ProjectsPage({ openNew, editId, onChanged }: { openNew: boolean; editId?: number; onChanged: () => void }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [editing, setEditing] = useState<Partial<Project> | null>(null);
   const [teams, setTeams] = useState<Team[]>([]);
@@ -36,6 +37,11 @@ export function ProjectsPage({ openNew, onChanged }: { openNew: boolean; onChang
     if (openNew) setEditing(blank());
   }
   useEffect(() => { load(); }, [openNew]);
+  // #/projects/<id> opens that project's form (the Spend page links here).
+  useEffect(() => {
+    if (editId === undefined) return;
+    get<Project[]>("/api/projects").then((all) => { const p = all.find((x) => x.id === editId); if (p) setEditing(p); }).catch(() => {});
+  }, [editId]);
 
   return (
     <Page title="Projects" purpose="The folders your agents work in: where the code lives, which checks must pass and how tasks reach the main branch." actions={<Button variant="outline" onClick={() => setEditing(blank())}><Plus data-icon="inline-start" /> New project</Button>}>
@@ -57,8 +63,8 @@ export function ProjectsPage({ openNew, onChanged }: { openNew: boolean; onChang
           </button>
         ))}
       </Card>
-      {editing && <ProjectForm p={editing} teams={teams} agents={agents} onClose={() => { setEditing(null); if (openNew) go("projects"); }}
-        onSaved={() => { setEditing(null); load(); onChanged(); if (openNew) go("projects"); }} />}
+      {editing && <ProjectForm p={editing} teams={teams} agents={agents} onClose={() => { setEditing(null); if (openNew || editId !== undefined) go("projects"); }}
+        onSaved={() => { setEditing(null); load(); onChanged(); if (openNew || editId !== undefined) go("projects"); }} />}
     </Page>
   );
 }
@@ -103,7 +109,8 @@ function ProjectForm({ p, teams, agents, onClose, onSaved }: { p: Partial<Projec
   const save = async () => {
     setError("");
     try {
-      if (p.id) await put(`/api/projects/${p.id}`, f); else await post("/api/projects", f);
+      const body = { ...f, budget_day_usd: limitValue(f.budget_day_usd), budget_sprint_usd: limitValue(f.budget_sprint_usd) };
+      if (p.id) await put(`/api/projects/${p.id}`, body); else await post("/api/projects", body);
       onSaved();
     } catch (e) { setError((e as Error).message); }
   };
@@ -138,6 +145,16 @@ function ProjectForm({ p, teams, agents, onClose, onSaved }: { p: Partial<Projec
         {f.process === "scrum" && (
           <Field label="Points per developer per sprint" hint="Sprint capacity = developers in the team × this.">
             <NoFillInput type="number" min={1} max={60} value={f.points_per_dev ?? 8} onChange={(e) => set("points_per_dev", Number(e.target.value))} />
+          </Field>
+        )}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Daily limit for this project (USD)" hint="Empty: no limit for this project. The all-projects limit in Settings still applies.">
+          <NoFillInput type="number" min={0} step={1} value={f.budget_day_usd ?? ""} onChange={(e) => set("budget_day_usd", e.target.value)} />
+        </Field>
+        {f.process === "scrum" && (
+          <Field label="Sprint limit (USD)" hint="Empty: the default under Settings. 0: no limit.">
+            <NoFillInput type="number" min={0} step={1} value={f.budget_sprint_usd ?? ""} onChange={(e) => set("budget_sprint_usd", e.target.value)} />
           </Field>
         )}
       </div>

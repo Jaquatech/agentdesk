@@ -74,14 +74,14 @@ export function SettingsPage({ onChanged }: { onChanged: () => void }) {
         <Card>
           <CardContent className="flex flex-col gap-3">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Per day (USD, 0 = no limit)" hint="All agent calls since midnight. Queued tasks wait; a call that would start is refused.">
+              <Field label="All projects per day (USD, 0 = no limit)" hint="All agent calls since midnight. Queued tasks wait; a call that would start is refused.">
                 <Input type="number" min={0} step={1} value={s.budget_day_usd ?? "0"} onChange={(e) => set("budget_day_usd", e.target.value)} />
               </Field>
-              <Field label="Per sprint (USD, 0 = no limit)" hint="One sprint including refinement of its items. Applies to Scrum projects.">
+              <Field label="Default per sprint (USD, 0 = no limit)" hint="One sprint including refinement of its items. Applies to Scrum projects.">
                 <Input type="number" min={0} step={1} value={s.budget_sprint_usd ?? "0"} onChange={(e) => set("budget_sprint_usd", e.target.value)} />
               </Field>
             </div>
-            <p className="text-xs text-muted-foreground">Only finished calls are counted, so a running call can go a little over. Local models and models with no price in <a href="#/usage">Usage</a> count as $0. A warning shows from 80%.</p>
+            <p className="text-xs text-muted-foreground">Only finished calls are counted, so a running call can go a little over. Local models and models with no price in <a href="#/usage">Usage</a> count as $0. A warning shows from 80%. A project can set its own limits in its form.</p>
           </CardContent>
         </Card>
       </Section>
