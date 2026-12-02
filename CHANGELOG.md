@@ -1,25 +1,50 @@
 # Release notes
 
-## Unreleased
+## 1.9.0 (2026-12-02)
 
-### Changed
-- Scrum chat: the "Backlog & PIs" link is now a button in the top row next to Chat, Running tasks and Office, instead of at the end of the Scrum bar.
-- Agents & teams: the agent cards fit as many per row as the free width allows (at least 15 rem each), so a large screen shows up to 5 or more at any display scaling. They used to change columns by the window's width in CSS pixels, so a scaled 4K screen stayed at 3.
-- Token figures say what they count: a backlog item's Cost, Tokens and Calls are labelled "This item only:", and the line under the backlog reads "Outside sprints (all calls)". The "This chat" card shows the last call (agent, kind, tokens, cost or "no price"/"running", characters sent); `GET /api/chats/:id` `usage` returns `last_agent`, `last_kind`, `last_tokens`, `last_cost` and `last_status`.
-- The "Agent for chat summaries" hint and the pitfalls and standards notes now describe the current chat memory (newest 10 messages, running summary of up to 8 lines).
+### Upgrading
+
+The first start updates the database (three new columns, one way: the chat message window per project and two spending limits per project). Stop AgentDesk, back up the `data` folder, then run `npm run setup`. A saved "Messages sent from a chat" of 16 in Settings is kept; change it to 10 once if you want the new default. In Scrum projects the product manager now shows a draft and waits for "Yes, create it" before it creates backlog items; the Settings switch "Ask me to confirm new backlog items" turns that off.
+
+### Security
+
+- Updated `glob` to 14.0.6, used by the server's static-file package, for a moderate security advisory (GHSA-qxr8-q827-836c).
 
 ### Added
+
 - Each project can have its own daily and sprint spending limit (`budget_day_usd`, `budget_sprint_usd` on the project; empty = not set, 0 = no limit). The Settings values stay as the defaults and the daily one as a total cap over all projects. `GET /api/budget?project=ID` returns that project's bar. The project form has the two fields (the sprint one for Scrum projects); Settings labels say "All projects per day" and "Default per sprint". Spend & limits shows "This project today" (or "no limit set") before "All projects today" when a project is chosen, with a link "Change this project's limits" that opens the project's form (`#/projects/<id>`).
 - Scrum chat: the draft shows as a card under the product manager's reply (title, story, acceptance list, and an "Assumed" box). "Yes, create it" creates the items; "Change it" puts "Change the draft: " in the message box and never sends. A confirmed draft says "Created" with links to the backlog, an older one says "Replaced by a newer draft". Settings has a switch "Ask me to confirm new backlog items".
 - Scrum chat: the product manager no longer creates backlog items at once. With the new setting `confirm_new_items` (default `"true"`, read on every message) it posts its items as a draft (`draft_items` on the reply: title, story, acceptance, `assumed`) and `POST /api/chats/:id/confirm-items` `{ message_id }` creates them, with the assumptions added to each item's request. Only the newest unconfirmed draft of the chat can be confirmed (others and repeated confirms give 409); no model call. Each item has an `assumed` list: every choice the product manager made that the owner did not say. The next product manager call sees the draft as one line per item and each `Assumed:` line (at most 1200 characters per draft reply). With the setting `"false"` items are created at once as before. Prompt size: the product manager's instructions grow by about 190 characters (only while confirmation is on) and its tool description by about 135.
 - Spend & limits: a "Project" filter next to "Kind of work" shows one project's spending (tiles, charts, tables, daily log and CSV). "Last 7 days" and the limits still count all projects.
-
 - A "Latest status" box on a running task (under Stop / Open chat / Export): what the pipeline is doing and for how long, the agent, "Build, attempt 2" and its start time, its latest message, the last tool, and how long ago it last did something; durations refresh every 10 seconds. After 10 seconds with nothing running behind a building task it says to press Stop, then Retry. Cost and Tokens include the running build so far. Activity shows each run's start time, "attempt N" names, "running for ..." and the clock time of every message and tool step, and a new run appears open at once.
 - Server data for a running task's status: `GET /api/tasks/:id` returns `phase` (what the pipeline is doing now, kept in memory) and `live` (tokens and cost of the steps so far), and the live events `run` and `phase` are published. The task export of a running task now has its steps so far, each with its time, the start time of every run, and "attempt N" when a round has several runs of one kind.
+- Mission control replaces the start page: the office with the team at work, what needs you (commands to allow, stopped tasks, tasks ready to merge), today's spend, the active sprint and what just happened. Without a project it shows the first steps.
+- The office has rooms: a room per team, lounge, kitchen, garden, spa with sauna, pool and gym, nine styles and a mascot.
+- Office designer (sidebar, Settings group): pick one of nine styles from live pictures, switch the mascot, set the sign (company name, colour, logo shape, symbol or picture) and design the rooms: add, rename, reorder, remove, assign a team, choose size and items, with a live preview that zooms to the selected room. The Office, Office features and Company logo cards left the Settings page.
+
+### Changed
+
+- Scrum chat: the "Backlog & PIs" link is now a button in the top row next to Chat, Running tasks and Office, instead of at the end of the Scrum bar.
+- Agents & teams: the agent cards fit as many per row as the free width allows (at least 15 rem each), so a large screen shows up to 5 or more at any display scaling. They used to change columns by the window's width in CSS pixels, so a scaled 4K screen stayed at 3.
+- Token figures say what they count: a backlog item's Cost, Tokens and Calls are labelled "This item only:", and the line under the backlog reads "Outside sprints (all calls)". The "This chat" card shows the last call (agent, kind, tokens, cost or "no price"/"running", characters sent); `GET /api/chats/:id` `usage` returns `last_agent`, `last_kind`, `last_tokens`, `last_cost` and `last_status`.
+- The "Agent for chat summaries" hint and the pitfalls and standards notes now describe the current chat memory (newest 10 messages, running summary of up to 8 lines).
+- Data factory: the Models step shows how each model did on this project's own judged runs ("pass 84%" in the list, "Pass rate here" in the model), the Judge button says what judging will cost ("Judge run 3 · about $0.04"), a judge from the same family as a tested model gets a warning above the button, and the report has a quality-against-cost chart (inline SVG with a text table for screen readers) when two or more models were judged.
+- Project wiki and Documents share one three-column layout: page list, the page (with its section and update time) and a context column (links to the sprint or task, pages that link here, who may change a General guide). The wiki header shows the page count, the last update and about how many tokens the wiki index sent to agents takes (`GET /api/projects/:id/wiki-index`).
+- Spend & limits opens with the last 7 days against the daily limit and a Limits box (today and the active sprint, with where the sprint lands at this pace). By model is now a table with a "Used for" column and each model's share of the cost.
+- Project chat: the planner's proposal is a numbered plan card (title, paths, who builds it, status) with a **Start N tasks** button, each message has a header with avatar, name, role and time, and a side column (under the chat on narrow screens) shows the project, base branch, remote, team and last call size, plus links to the project's wiki pages. "Run plan" is now "Start N tasks".
+- Check & approve review: each kind of finding has its own colour and name, the before and after text marks exactly what changes, and a likely surname the check missed is offered with one click to add it to your people list.
+- The Data factory is one loop: a stepper of seven numbered steps (Import, Check & approve, Models, Run, Judge, Your votes, Report) with a status line each, then Data rules. The Report step opens with a card that says which model to use and holds the export buttons; Your votes has large Good and Bad buttons; a running run shows one progress bar per model. The header shows the best pass rate, best value and this month's test spend.
+- Running tasks is a board with six columns (Queued, Building, Checks, Review, Needs you, Ready to merge). A card shows the four steps, who works on it and what it cost so far; Merge, Run, Retry and Open log are on the card, and a click opens the task in a side panel. Done, released and archived tasks are under the board as History.
+- Agents & teams is one page with two tabs. Agents are cards with the model, what each one is doing now, today's cost, the share of tasks approved in review round 1 (from this app's runs, shown from three tasks) and tasks done. The Teams link left the sidebar; `#/teams` opens the Teams tab. Specialties show after names.
+- "Recommended for a …" says so when AgentDesk does not know the provider's models, and is hidden in the demo.
+- New look: Night shift colours and type.
+- New frame for every page: a sidebar in four groups (Today, Projects, Your AI team, Settings), a live status strip (who is working, on what, today's spend) and a page header with a title and one sentence on what the page is for. **Providers & keys** is now **Models & keys**, **Usage & billing** is **Spend & limits**, and **Agents** is **Agents & teams**; **Running tasks** shows how many tasks need you.
+- Developers no longer ask before running a verify command of their project, written exactly as in the project settings (not when the project has an env file for checks). On the built-in engine this covers every such command; Claude Code agents get it for single plain commands, without quotes, `*`, `&&` or `;`.
+- Mission control no longer repeats command approvals. The approval bar at the top of every page is the one place to allow once, always allow, or deny; the "Needs you" card on the start page says so and keeps the merge button. Reason: the bar carries the "always allow" rule and the pipe and redirect limit, which the card did not.
 
 ### Fixed
-- The Latest status box no longer says "Waiting for the first answer" while the run is already working. It says Working, Thinking, Writing an answer, or "Starting, waiting for the model".
 
+- The Latest status box no longer says "Waiting for the first answer" while the run is already working. It says Working, Thinking, Writing an answer, or "Starting, waiting for the model".
 - The architect's technical notes are no longer cut silently at 8000 characters. Up to 40000 are stored whole; longer notes are cut with a visible "Cut off" line and a chat message, and saving longer notes by hand is refused with the length. The task export and run transcripts keep the longer text (60000 characters). Notes over 8000 characters add up to about 8000 tokens to the estimate, build and review prompts.
 - Saving a task's wiki page no longer empties the task's spec, summary or review when they contain `## ` headings of their own (every Scrum task spec does). Only the page's own headings end a section.
 - Stop works on every task that has not merged, also one that shows "building" with nothing running behind it, and a run that never returns after Stop no longer keeps the developer busy or blocks Retry (its slot is freed after 15 seconds). A stopped run cannot change its task afterwards, and a task whose run crashes while handling an error now ends as failed instead of staying stuck.
@@ -33,36 +58,8 @@
 - Running tasks: History fills the rest of the window (at least 32rem) and its Done, Released and Archive tabs list the newest finished task first. A stopped task shows the same red step on the board card and in the side panel. The top strip says "needs your OK" (not "waiting for checks") when an agent waits for approval.
 - Backlog & PIs, Releases: one list of released sprints of every PI, newest release first, each with its PI (a link to the PI, where release notes and "Reopen PI" are) and release date and time. Release times show in local time (they were UTC). Acceptance criteria written as `- [ ]` show a read-only checkbox instead of the brackets.
 - Agents & teams starts at the left and its agent cards use the full width (up to 5 columns); "Approved in round 1" no longer leaves the "1" alone on a line. The chat header Team picker shows its whole text on desktop widths. In Scrum projects the chat page and empty state say requests go to the backlog. "Backlog page" is now "Backlog & PIs" in the chat message and the built-in pages (existing pages are not changed).
-
 - The sidebar shows the 5 latest chats per project with a "View all" / "View less" button; the open chat always stays visible.
 - Light theme with more contrast: a darker page background, borders, input edges and muted text, visible card outlines, task board columns and spend meters, and darker brand, error, success and warning text, and inactive tabs are darker in the light theme. Every destructive button now has the softer dark background the agent Delete button had; the rest of the dark theme is unchanged. The light accessibility scans now really run in the light theme.
-
-### Added
-
-- Mission control replaces the start page: the office with the team at work, what needs you (commands to allow, stopped tasks, tasks ready to merge), today's spend, the active sprint and what just happened. Without a project it shows the first steps.
-- The office has rooms: a room per team, lounge, kitchen, garden, spa with sauna, pool and gym, nine styles and a mascot.
-- Office designer (sidebar, Settings group): pick one of nine styles from live pictures, switch the mascot, set the sign (company name, colour, logo shape, symbol or picture) and design the rooms: add, rename, reorder, remove, assign a team, choose size and items, with a live preview that zooms to the selected room. The Office, Office features and Company logo cards left the Settings page.
-
-### Changed
-
-- Data factory: the Models step shows how each model did on this project's own judged runs ("pass 84%" in the list, "Pass rate here" in the model), the Judge button says what judging will cost ("Judge run 3 · about $0.04"), a judge from the same family as a tested model gets a warning above the button, and the report has a quality-against-cost chart (inline SVG with a text table for screen readers) when two or more models were judged.
-- Project wiki and Documents share one three-column layout: page list, the page (with its section and update time) and a context column (links to the sprint or task, pages that link here, who may change a General guide). The wiki header shows the page count, the last update and about how many tokens the wiki index sent to agents takes (`GET /api/projects/:id/wiki-index`).
-- Spend & limits opens with the last 7 days against the daily limit and a Limits box (today and the active sprint, with where the sprint lands at this pace). By model is now a table with a "Used for" column and each model's share of the cost.
-- Project chat: the planner's proposal is a numbered plan card (title, paths, who builds it, status) with a **Start N tasks** button, each message has a header with avatar, name, role and time, and a side column (under the chat on narrow screens) shows the project, base branch, remote, team and last call size, plus links to the project's wiki pages. "Run plan" is now "Start N tasks".
-- Check & approve review: each kind of finding has its own colour and name, the before and after text marks exactly what changes, and a likely surname the check missed is offered with one click to add it to your people list.
-
-- The Data factory is one loop: a stepper of seven numbered steps (Import, Check & approve, Models, Run, Judge, Your votes, Report) with a status line each, then Data rules. The Report step opens with a card that says which model to use and holds the export buttons; Your votes has large Good and Bad buttons; a running run shows one progress bar per model. The header shows the best pass rate, best value and this month's test spend.
-- Running tasks is a board with six columns (Queued, Building, Checks, Review, Needs you, Ready to merge). A card shows the four steps, who works on it and what it cost so far; Merge, Run, Retry and Open log are on the card, and a click opens the task in a side panel. Done, released and archived tasks are under the board as History.
-- Agents & teams is one page with two tabs. Agents are cards with the model, what each one is doing now, today's cost, the share of tasks approved in review round 1 (from this app's runs, shown from three tasks) and tasks done. The Teams link left the sidebar; `#/teams` opens the Teams tab. Specialties show after names.
-- "Recommended for a …" says so when AgentDesk does not know the provider's models, and is hidden in the demo.
-- New look: Night shift colours and type.
-- New frame for every page: a sidebar in four groups (Today, Projects, Your AI team, Settings), a live status strip (who is working, on what, today's spend) and a page header with a title and one sentence on what the page is for. **Providers & keys** is now **Models & keys**, **Usage & billing** is **Spend & limits**, and **Agents** is **Agents & teams**; **Running tasks** shows how many tasks need you.
-- Developers no longer ask before running a verify command of their project, written exactly as in the project settings (not when the project has an env file for checks). On the built-in engine this covers every such command; Claude Code agents get it for single plain commands, without quotes, `*`, `&&` or `;`.
-- Mission control no longer repeats command approvals. The approval bar at the top of every page is the one place to allow once, always allow, or deny; the "Needs you" card on the start page says so and keeps the merge button. Reason: the bar carries the "always allow" rule and the pipe and redirect limit, which the card did not.
-
-### Security
-
-- Updated `glob` to 14.0.6, used by the server's static-file package, for a moderate security advisory (GHSA-qxr8-q827-836c).
 
 ## 1.8.0 (2026-11-29)
 
