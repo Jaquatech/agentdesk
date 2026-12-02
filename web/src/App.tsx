@@ -298,7 +298,7 @@ function Shell({ route, username, demo, onSignOut }: { route: Route; username: s
             : route.page === "guides" || route.page === "models" ? <DocumentsPage builtin={route.page === "models" || route.tab === "models" ? "models" : "cycle"} />
             : route.page === "agents" || route.page === "teams" ? <AgentsPage key={route.page} tab={route.page === "teams" ? "teams" : "agents"} />
             : route.page === "providers" ? <ProvidersPage />
-            : route.page === "projects" ? <ProjectsPage openNew={route.id === undefined && location.hash.includes("new")} onChanged={reload} />
+            : route.page === "projects" ? <ProjectsPage editId={route.id} openNew={route.id === undefined && location.hash.includes("new")} onChanged={reload} />
             : route.page === "usage" ? <UsagePage />
             : route.page === "attachments" ? <AttachmentsPage />
             : route.page === "settings" ? <SettingsPage onChanged={reload} />

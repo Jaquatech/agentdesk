@@ -356,7 +356,7 @@ sit in "Hot desks".
 Settings has two caps in USD: per day (all agent calls since local midnight) and per sprint (refinement of its items included).
 New installs start with $10 per day and $20 per sprint; set a field to 0 for no limit. From 80% a banner warns; at the limit queued tasks wait, new agent calls are refused ("Budget reached"), and work resumes when
 the limit is raised. Only finished calls count, so one running call can overshoot; unpriced and local models count as $0
-(add prices on the Usage page). Code: `server/src/budget.ts`, checked in `Orchestrator.callAgent` and `tick`.
+(add prices on the Usage page). The Settings daily cap counts all projects and the sprint value is the default. A project can set its own daily limit (empty = none for that project) and, for Scrum projects, its own sprint limit (empty = the Settings default, 0 = none) in its form; Spend & limits shows a chosen project's bars first. Code: `server/src/budget.ts`, checked in `Orchestrator.callAgent` and `tick`.
 
 ## Data factory
 

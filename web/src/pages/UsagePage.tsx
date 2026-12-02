@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
-import { kindWords, projectSprint } from "./usage/model.ts";
+import { kindWords, limitLines, projectSprint } from "./usage/model.ts";
 
 type Tokens = { tokens_in: number; cache_read: number; cache_write: number; tokens_out: number };
 type Agg = Tokens & { cost_usd: number; runs: number; unpriced: number };
@@ -75,7 +75,7 @@ export function UsagePage() {
     }>
       <div className="grid gap-3 lg:grid-cols-[2fr_1fr]">
         <WeekChart />
-        <LimitsCard />
+        <LimitsCard project={project} />
       </div>
       {t && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -215,7 +215,7 @@ function DailyChart({ daily, days, onPick, picked }: { daily: Usage["daily"]; da
 }
 
 type Bar = { spent: number; limit: number; over: boolean; warn: boolean };
-type Budget = { day: Bar; sprint: Bar | null; sprint_info: { id: number; number: number; name: string } | null };
+type Budget = { day: Bar; project_day?: Bar | null; sprint: Bar | null; sprint_info: { id: number; number: number; name: string } | null };
 type SprintDates = { id: number; status: string; started_at: string | null };
 
 /** A sprint has no planned length in the data, so the projection assumes two working weeks. */
@@ -287,8 +287,9 @@ function Meter({ label, bar }: { label: string; bar: Bar }) {
   );
 }
 
-function LimitsCard() {
-  const budget = useLoad<Budget>("/api/budget");
+function LimitsCard({ project }: { project: string }) {
+  const chosen = project !== "all";
+  const budget = useLoad<Budget>(chosen ? `/api/budget?project=${project}` : "/api/budget");
   const [elapsedDays, setElapsedDays] = useState<number | null>(null);
   const info = budget.data?.sprint_info ?? null;
   useEffect(() => {
@@ -315,12 +316,19 @@ function LimitsCard() {
       <CardHeader><CardTitle>Limits</CardTitle></CardHeader>
       <CardContent className="flex flex-col gap-4">
         {!b && <p className="text-sm text-muted-foreground">Loading…</p>}
-        {b && <Meter label="Today" bar={b.day} />}
-        {b?.sprint && info && <Meter label={`Sprint ${info.number}`} bar={b.sprint} />}
+        {b && limitLines(b, chosen).map((l) => l.bar
+          ? <Meter key={l.key} label={l.label} bar={l.bar} />
+          : (
+            <div key={l.key} className="flex items-baseline justify-between gap-2 text-sm">
+              <span>{l.label}</span>
+              <span className="text-muted-foreground">no limit set</span>
+            </div>
+          ))}
         {b && !b.sprint && <p className="text-sm text-muted-foreground">No active sprint.</p>}
         {landing !== null && info && <p className="text-sm">At this pace Sprint {info.number} lands at about {fmtUsd(landing)}.</p>}
-        <p className="text-xs text-muted-foreground">Limits count all projects.</p>
+        <p className="text-xs text-muted-foreground">{chosen ? "The all-projects limit counts every project." : "Limits count all projects."}</p>
         <a href="#/settings" className="text-xs">Change limits in Settings</a>
+        {chosen && <a href={`#/projects/${project}`} className="text-xs">Change this project's limits</a>}
       </CardContent>
     </Card>
   );

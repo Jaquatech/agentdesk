@@ -34,7 +34,7 @@ Node >= 22.13 (uses the built-in `node:sqlite`). The UI is shadcn/ui on Tailwind
 | Agent gallery: ready-made agent templates | `server/src/gallery.ts` |
 | Model guide: which model for which work, "seen" vs "expected" ratings | `server/src/modelGuide.ts` |
 | Scrum: backlog, refinement, sprints, PIs, security review, release, usage per sprint | `server/src/scrum.ts` |
-| Spending limits (per day, per sprint; `projects.budget_day_usd` / `budget_sprint_usd` override per project: NULL = not set, 0 = none; the Settings daily limit stays a cap over all projects; callers of `overBudget` pass the project id) | `server/src/budget.ts` |
+| Spending limits (per day, per sprint; `projects.budget_day_usd` / `budget_sprint_usd` override per project: NULL = not set, 0 = none; the Settings daily limit stays a cap over all projects; callers of `overBudget` pass the project id; set in the project form in `ProjectsPage.tsx`, which also opens at `#/projects/<id>`; the Limits card on `UsagePage.tsx` takes its lines from `limitLines` in `pages/usage/model.ts`) | `server/src/budget.ts` |
 | Usage and prices | `server/src/usage.ts`, `pricing.ts` |
 | Live events to the UI (SSE) | `server/src/bus.ts` |
 | Chat history window and the roll-up of older messages | `server/src/chatHistory.ts` |
