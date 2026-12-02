@@ -3,6 +3,7 @@ import Markdown from "react-markdown";
 import { Building2, GitMerge, Milestone, NotebookPen, Paperclip, RotateCcw, ListChecks, MessageSquare, Play, Send, Trash2, Pencil } from "lucide-react";
 import { ApiError, get, post, put, del, parseJson, uploadAttachment, useLiveEvents, useLoad, type Agent, type Chat, type Message, type Project, type Task, type Team } from "../api.ts";
 import { clearDraft, getDraft, mergeById, setDraft, withSuggestion } from "../lib/chatDraft.ts";
+import { acceptanceLines, draftState, newestDraftId, withChangeText,type DraftItem, type DraftPlan, type DraftState } from "../lib/draftItems.ts";
 import { agentLabel, roleName, specialty } from "../lib/agentLabel.ts";
 import { StatusBadge, Modal, Field } from "../components/ui.tsx";
 import { AgentAvatar } from "../components/AgentAvatar.tsx";
@@ -358,6 +359,7 @@ function ChatView({ data, agents, project, team, planning, setPlanning, openTask
     messageBox.current?.focus();
   };
   const lastUserId = Math.max(0, ...data.messages.filter((m) => m.role === "user").map((m) => m.id));
+  const newestDraft = newestDraftId(data.messages.map((m) => ({ id: m.id, plan: parseJson<DraftPlan>(m.plan, {}) })));
 
   const agent = (id: number | null) => agents.find((a) => a.id === id);
   const planner = agents.find((a) => a.id === data.planner_id) ?? agents.find((a) => a.role === "planner" && a.enabled);
@@ -402,6 +404,7 @@ function ChatView({ data, agents, project, team, planning, setPlanning, openTask
                 {(() => {
                   const plan = parseJson<PlanExtras>(m.plan, {});
                   return <>
+                    {plan.draft_items?.length ? <DraftCard chatId={chatId} messageId={m.id} projectId={project?.id} plan={plan} state={draftState(plan, m.id, newestDraft)} current={m.id > lastUserId && !planning} onChange={() => { writeText(withChangeText(getDraft(chatId).text)); messageBox.current?.focus(); }} /> : null}
                     {plan.merge_ids?.length ? <ActionCard kind="merge" items={plan.merge_ids.map((id) => ({ id }))} agents={agents} /> : null}
                     {plan.start_ids?.length ? <ActionCard kind="start" items={plan.start_ids.map((id) => ({ id }))} agents={agents} /> : null}
                     {plan.retry?.length ? <ActionCard kind="retry" items={plan.retry} agents={agents} /> : null}
@@ -458,7 +461,7 @@ function ChatView({ data, agents, project, team, planning, setPlanning, openTask
   );
 }
 
-type PlanExtras = {
+type PlanExtras = DraftPlan & {
   merge_ids?: number[]; start_ids?: number[]; retry?: { id: number; worker_id?: number }[]; journal?: string[];
   suggestions?: { label: string; message: string }[]; next_step?: { text: string; roadmap_id: number | null };
 };
@@ -482,6 +485,57 @@ function NextStepCard({ step, current, onPick }: {
         {step.roadmap_id ? <a className="text-sm" href={`#/documents/${step.roadmap_id}`}>Open the road map →</a> : null}
         {current && <span className="text-xs text-muted-foreground">Puts the request into the message box; you send it.</span>}
       </div>
+    </Card>
+  );
+}
+
+/** The product manager's draft items. Text only; the buttons are offered on the newest draft while the planner is idle. */
+function DraftCard({ chatId, messageId, projectId, plan, state, current, onChange }: {
+  chatId: number; messageId: number; projectId?: number; plan: PlanExtras; state: DraftState; current: boolean; onChange: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const items: DraftItem[] = plan.draft_items ?? [];
+  const confirmDraft = async () => {
+    setBusy(true);
+    setProblem("");
+    try { await post(`/api/chats/${chatId}/confirm-items`, { message_id: messageId }); }
+    catch (e) { setProblem((e as Error).message); }
+    setBusy(false);
+  };
+  return (
+    <Card className="w-full gap-3 p-3" role="group" aria-label="Draft backlog items">
+      {state === "created" ? (
+        <p className="text-sm"><b>Created</b>{projectId ? <>: {items.map((it, i) => <span key={i}>{i > 0 && ", "}<a href={`#/scrum/${projectId}`}>{it.title}</a></span>)}</> : null}</p>
+      ) : (
+        <>
+          {items.map((it, i) => {
+            const accept = acceptanceLines(it.acceptance);
+            return (
+              <div key={i} className="flex flex-col gap-1 text-sm">
+                <b>{it.title}</b>
+                {it.story && <p>{it.story}</p>}
+                {accept.length > 0 && <ul className="list-disc pl-5">{accept.map((l, j) => <li key={j}>{l}</li>)}</ul>}
+                {it.assumed.length > 0 && (
+                  <div className="rounded-md border border-warning/60 px-3 py-2">
+                    <b>Assumed</b>
+                    <ul className="list-disc pl-5">{it.assumed.map((a, j) => <li key={j}>{a}</li>)}</ul>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {state === "replaced" && <p className="text-sm text-muted-foreground">Replaced by a newer draft</p>}
+          {state === "open" && current && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" disabled={busy} onClick={confirmDraft}>{busy ? "Creating…" : "Yes, create it"}</Button>
+              <Button size="sm" variant="outline" disabled={busy} onClick={onChange}>Change it</Button>
+              <span className="text-xs text-muted-foreground">"Change it" puts text in the message box; you send it.</span>
+            </div>
+          )}
+          {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}
+        </>
+      )}
     </Card>
   );
 }
