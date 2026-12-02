@@ -71,7 +71,7 @@ function RosterCard({ agent, teams, data, onOpen }: { agent: Agent; teams: Team[
 
 export function RosterGrid({ agents, teams, data, onOpen }: { agents: Agent[]; teams: Team[]; data: RosterData; onOpen: (a: Agent) => void }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 min-[1600px]:grid-cols-4 min-[1900px]:grid-cols-5">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">
       {agents.map((a) => <RosterCard key={a.id} agent={a} teams={teams} data={data} onOpen={() => onOpen(a)} />)}
     </div>
   );

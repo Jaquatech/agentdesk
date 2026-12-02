@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Changed
+- Agents & teams: the agent cards fit as many per row as the free width allows (at least 15 rem each), so a large screen shows up to 5 or more at any display scaling. They used to change columns by the window's width in CSS pixels, so a scaled 4K screen stayed at 3.
 - Token figures say what they count: a backlog item's Cost, Tokens and Calls are labelled "This item only:", and the line under the backlog reads "Outside sprints (all calls)". The "This chat" card shows the last call (agent, kind, tokens, cost or "no price"/"running", characters sent); `GET /api/chats/:id` `usage` returns `last_agent`, `last_kind`, `last_tokens`, `last_cost` and `last_status`.
 - The "Agent for chat summaries" hint and the pitfalls and standards notes now describe the current chat memory (newest 10 messages, running summary of up to 8 lines).
 
