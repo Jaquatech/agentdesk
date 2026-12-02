@@ -602,6 +602,11 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE projects ADD COLUMN chat_history_messages INTEGER NOT NULL DEFAULT 0;
   `,
+  // Spending limits per project. NULL = not set (the Settings value applies), 0 = no limit for this project.
+  `
+  ALTER TABLE projects ADD COLUMN budget_day_usd REAL;
+  ALTER TABLE projects ADD COLUMN budget_sprint_usd REAL;
+  `,
 ];
 
 export function openDb(file: string): DB {
