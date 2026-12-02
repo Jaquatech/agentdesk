@@ -151,6 +151,12 @@ export class Orchestrator {
     return message as { id: number };
   }
 
+  /** Replaces the plan data of a message and tells the UI. */
+  setMessagePlan(chatId: number, messageId: number, plan: unknown) {
+    this.db.prepare("UPDATE messages SET plan = ? WHERE id = ? AND chat_id = ?").run(JSON.stringify(plan), messageId, chatId);
+    bus.publish({ type: "message", chatId, message: this.messagePayload(messageId) });
+  }
+
   private messagePayload(messageId: number | bigint) {
     return {
       ...(this.db.prepare("SELECT * FROM messages WHERE id = ?").get(messageId) as { id: number }),

@@ -1,15 +1,29 @@
-import { getSettings, historyWindow, type DB } from "./db.ts";
+import { getSettings, historyWindow, json, type DB } from "./db.ts";
 import { earlierFileSummary } from "./attachmentMarkdown.ts";
 import { parseRules } from "./attachmentRules.ts";
 
 /** One non-event message, oldest-first once the window is applied. `files` is a size-and-parts line; the latest user message's bytes are loaded separately. */
 export type ChatTurn = { id: number; role: string; content: string; files: string | null };
 
+/** Most characters a draft adds to a message in the history. */
+export const DRAFT_TEXT_CHARS = 1200;
+
+/** A product manager reply that carried a draft: one line per item title and each assumption, so "change it" can refer to it. */
+function draftText(plan: string | null): string {
+  if (!plan || !plan.includes('"draft_items"')) return "";
+  const p = json.parse<{ draft_items?: { title?: string; assumed?: string[] }[]; confirmed?: boolean }>(plan, {});
+  if (!p.draft_items?.length) return "";
+  const lines = p.draft_items.flatMap((d) => [`- ${String(d.title ?? "").slice(0, 120)}`, ...(d.assumed ?? []).map((a) => `  Assumed: ${String(a).slice(0, 150)}`)]);
+  const text = `\n(draft items${p.confirmed ? ", created" : ", not created yet"}:\n${lines.join("\n")})`;
+  return text.length > DRAFT_TEXT_CHARS ? `${text.slice(0, DRAFT_TEXT_CHARS - 4)} ...)` : text;
+}
+
 /** The last `limit` messages of a chat, oldest first. Event lines (status) are not part of the conversation the model sees. */
 export function recentTurns(db: DB, chatId: number, limit: number): ChatTurn[] {
-  const turns = (db.prepare(`SELECT id, role, content FROM messages
+  const turns = (db.prepare(`SELECT id, role, content, plan FROM messages
     WHERE chat_id = ? AND role != 'event' ORDER BY id DESC LIMIT ?`)
-    .all(chatId, limit) as { id: number; role: string; content: string }[]).reverse();
+    .all(chatId, limit) as { id: number; role: string; content: string; plan: string | null }[]).reverse()
+    .map(({ plan, ...t }) => ({ ...t, content: t.content + draftText(plan) }));
   if (!turns.length) return [];
   const ids = turns.map((t) => t.id);
   const files = db.prepare(`SELECT id, message_id, name, size, path, status, image_note FROM attachments
