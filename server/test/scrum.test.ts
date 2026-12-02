@@ -81,7 +81,7 @@ describe("scrum", () => {
     const secret = await call("POST", "/api/secrets", { name: "key", value: "sk-test-1234567890" });
     const prov = await call("POST", "/api/providers", { name: "Anthropic", kind: "anthropic", secret_id: secret.id, default_model: "m" });
     for (const [name, role] of [["Ada", "planner"], ["Bo", "worker"], ["Cy", "reviewer"]]) await call("POST", "/api/agents", { name, role, provider_id: prov.id });
-    await call("PUT", "/api/settings", { max_review_rounds: "1", push_and_pr: "false" });
+    await call("PUT", "/api/settings", { max_review_rounds: "1", push_and_pr: "false", confirm_new_items: "false" });
     ctx.orch.start();
   });
 

@@ -49,6 +49,26 @@ const firstLine = (t: string) => (t || "").split(/\r?\n/).find((l) => l.trim())?
 
 class Failure extends Error { constructor(msg: string, public status = 400) { super(msg); } }
 
+/** One sentence of the product manager's instructions, only while new items wait for the owner's confirmation. */
+const CONFIRM_LINE = `
+  The items are shown to the owner as a draft first: list every assumption and every thing left out in \`assumed\`, and in \`reply\` introduce the draft in one or two sentences, do not repeat the items.`;
+
+/** An item the product manager proposed, waiting for the owner to confirm. */
+export type DraftItem = { title: string; story: string; acceptance: string; assumed: string[]; request: string };
+
+/** The cleaned-up draft: trimmed, at most 6 items, at most 8 assumptions of 300 characters. `request` carries the attached-files line. */
+export function draftItems(raw: Record<string, unknown>[]): DraftItem[] {
+  const out: DraftItem[] = [];
+  for (const r of raw) {
+    const title = String(r?.title ?? "").trim().slice(0, 120);
+    if (!title) continue;
+    const assumed = (Array.isArray(r.assumed) ? r.assumed : []).map((a) => String(a).trim().slice(0, 300)).filter(Boolean).slice(0, 8);
+    out.push({ title, story: String(r.story ?? "").trim(), acceptance: String(r.acceptance ?? "").trim(), assumed, request: String(r.request ?? "").trim() });
+    if (out.length === 6) break;
+  }
+  return out;
+}
+
 export class Scrum {
   /** Refinement runs one item at a time per project (agents are shared and calls cost money). */
   private queues = new Map<number, Promise<unknown>>();
@@ -137,6 +157,7 @@ export class Scrum {
       // The latest message's files go to the model, the same way as a plain chat. Earlier ones are only named.
       const latestUser = [...history].reverse().find((m) => m.role === "user");
       const attachments = await this.orch.promptAttachments(chatId, pm, history);
+      const confirm = getSettings(this.db).confirm_new_items !== "false";
       const prompt = `# Conversation
 ${history.map((m) => `## ${m.role === "user" ? "Business owner" : "You (earlier)"}\n${m.content}${m.files && m.id !== latestUser?.id ? `\n(attached earlier: ${m.files})` : ""}`).join("\n\n")}
 
@@ -149,7 +170,7 @@ ${journal}
 You are the product manager of a Scrum team. The people writing to you are the business owners.
 - A new request for something to be built or changed: write backlog items (title, user story, testable acceptance criteria).
   One request can be several items when it has separable parts. Do not write technical solutions: the architect does that next.
-- Whatever step the cycle is at, the business owner can add items. Do not repeat items that already exist in the backlog.
+- Whatever step the cycle is at, the business owner can add items. Do not repeat items that already exist in the backlog.${confirm ? CONFIRM_LINE : ""}
 - "Review the backlog": say what you see in \`reply\`: duplicates, gaps, unclear acceptance criteria, a suggested priority order. Create no items.
 - Create a PI (program increment: a goal over several sprints) or a sprint only when asked, with a short name and goal.
 - Refinement (architect notes, developer estimate) starts by itself for every item you create. The Scrum master starts sprints from
@@ -175,18 +196,43 @@ Answer briefly. Use the business owner's words.`;
           if (!request.includes(latestUser.files)) item.request = `${request}\n\n${line}`.trim();
         }
       }
-      const created = this.addItems(project.id, rawItems, chatId);
+      // With confirmation on, the items wait as a draft on the reply until the owner confirms (`confirmItems`).
+      const draft = confirm ? draftItems(rawItems) : [];
+      const created = draft.length ? [] : this.addItems(project.id, rawItems, chatId);
       for (const i of created) made.push(`item **${i.title}**`);
       const notes = (Array.isArray((out as { journal?: unknown }).journal) ? (out as { journal: unknown[] }).journal : [])
         .map((n) => String(n).trim().slice(0, 400)).filter(Boolean).slice(0, 3);
       for (const n of notes) {
         this.db.prepare("INSERT INTO project_journal (project_id, chat_id, agent_id, text) VALUES (?, ?, ?, ?)").run(project.id, chatId, pm.id, n);
       }
-      this.orch.postMessage(chatId, "assistant", String(out.reply ?? "").trim() || (made.length ? "Done." : "Noted."), pm.id, notes.length ? { journal: notes } : undefined);
+      const plan = { ...(notes.length ? { journal: notes } : {}), ...(draft.length ? { draft_items: draft } : {}) };
+      this.orch.postMessage(chatId, "assistant", String(out.reply ?? "").trim() || (made.length ? "Done." : "Noted."), pm.id, Object.keys(plan).length ? plan : undefined);
       if (made.length) this.orch.postMessage(chatId, "event", `Created ${made.join(", ")}.${created.length ? " The architect and a developer refine the new items next." : ""}`);
     } catch (err) {
       this.orch.postMessage(chatId, "event", `Product manager could not answer: ${(err as Error).message}`);
     }
+  }
+
+  /** Creates the items of a draft the owner confirmed. Synchronous from the check to the mark, so two quick clicks create them once. */
+  confirmItems(chatId: number, messageId: number) {
+    const msg = this.db.prepare("SELECT id, chat_id, plan FROM messages WHERE id = ?").get(messageId) as { id: number; chat_id: number; plan: string | null } | undefined;
+    const plan = msg && msg.chat_id === chatId ? json.parse<{ draft_items?: DraftItem[]; confirmed?: boolean }>(msg.plan, {}) : null;
+    if (!msg || !plan?.draft_items?.length) throw new Failure("That message has no draft to confirm.", 409);
+    if (plan.confirmed) throw new Failure("These items were already created.", 409);
+    const newest = this.db.prepare("SELECT id FROM messages WHERE chat_id = ? AND plan LIKE '%\"draft_items\"%' ORDER BY id DESC LIMIT 1").get(chatId) as { id: number };
+    if (newest.id !== msg.id) throw new Failure("A newer draft replaced this one. Confirm the newest draft instead.", 409);
+    const chat = this.db.prepare("SELECT project_id FROM chats WHERE id = ?").get(chatId) as { project_id: number };
+    this.orch.setMessagePlan(chatId, msg.id, { ...plan, confirmed: true, created_ids: [] });
+    const raw = plan.draft_items.map((d) => ({
+      ...d,
+      request: d.assumed.length ? `${d.request}\n\nAssumptions (confirmed by the owner):\n${d.assumed.map((a) => `- ${a}`).join("\n")}`.trim() : d.request,
+    }));
+    const created = this.addItems(chat.project_id, raw, chatId);
+    this.orch.setMessagePlan(chatId, msg.id, { ...plan, confirmed: true, created_ids: created.map((i) => i.id) });
+    this.orch.postMessage(chatId, "event", created.length
+      ? `Created ${created.map((i) => `item **${i.title}**`).join(", ")}. The architect and a developer refine the new items next.`
+      : "Nothing was created: items with these titles are already in the backlog.");
+    return { created_ids: created.map((i) => i.id) };
   }
 
   /** What the product manager (and the UI) see of the current cycle. */
@@ -741,7 +787,8 @@ export function registerScrum(app: FastifyInstance, db: DB, scrum: Scrum) {
     return scrum.overview(projectId);
   }));
 
-  app.post("/api/projects/:id/pis", async (req, reply) => run(reply, () => scrum.createPi(id((req.params as Body).id), String((req.body as Body).name ?? ""), String((req.body as Body).goal ?? ""))));
+  app.post("/api/chats/:id/confirm-items", async (req, reply) => run(reply, () => scrum.confirmItems(id((req.params as Body).id), id((req.body as Body | null)?.message_id))));
+  app.post("/api/projects/:id/pis",async (req, reply) => run(reply, () => scrum.createPi(id((req.params as Body).id), String((req.body as Body).name ?? ""), String((req.body as Body).goal ?? ""))));
   app.put("/api/pis/:id", async (req, reply) => run(reply, () => {
     const b = req.body as Body;
     const pi = db.prepare("SELECT * FROM pis WHERE id = ?").get(id((req.params as Body).id)) as { project_id: number; name: string; goal: string; status: string } | undefined;

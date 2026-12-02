@@ -650,6 +650,8 @@ export const DEFAULT_SETTINGS: Record<string, string> = {
   budget_sprint_usd: "20",
   // Messages of one chat sent with each planner or product-manager call. Allowed range is 6–40.
   chat_history_messages: "10",
+  // Scrum chats: the product manager shows its items as a draft with its assumptions; they are created when the owner confirms.
+  confirm_new_items: "true",
   // Agent that writes the running summary of a chat once messages leave the window. Empty = the planner.
   rollup_agent_id: "",
   // Agent whose model should read scanned PDFs and photos. Empty = none. Reading is not built yet: only the choice is stored.

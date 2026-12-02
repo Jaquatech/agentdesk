@@ -117,10 +117,10 @@ export class DemoEngine implements Engine {
         }
         const ask = ([...req.prompt.split("# Scrum state")[0].matchAll(/## Business owner\n([^\n]*)/g)].at(-1)?.[1] ?? "the request").trim();
         if (/\breview\b/i.test(ask)) return result("review", { reply: "Backlog review (demo): items look separable. Put the one that unblocks others first.", items: [] });
-        const out: Record<string, unknown> = { reply: `Noted (demo product manager): _${ask}_.${attachedSentence(req)} I added it to the backlog; the architect and a developer refine it next.`, items: [], image_notes: demoImageNotes(req) };
+        const out: Record<string, unknown> = { reply: `Noted (demo product manager): _${ask}_.${attachedSentence(req)} Once the item is in the backlog, the architect and a developer refine it next.`, items: [], image_notes: demoImageNotes(req) };
         if (/\bpi\b/i.test(ask) && /create|new|start/i.test(ask)) out.pi = { name: "PI 1", goal: ask.slice(0, 120) };
         else if (/\bsprint\b/i.test(ask) && /create|new|plan/i.test(ask)) out.sprint = { name: "Sprint " + ask.slice(0, 30), goal: ask.slice(0, 120) };
-        else out.items = [{ title: ask.slice(0, 60), story: `As a business owner I want: ${ask}`, acceptance: "- [ ] Works as described\n- [ ] Has a check" }];
+        else out.items = [{ title: ask.slice(0, 60), story: `As a business owner I want: ${ask}`, acceptance: "- [ ] Works as described\n- [ ] Has a check", assumed: ["Only the request as written is in scope; nothing else was added."] }];
         return result("backlog", out);
       }
       if (req.output?.name === "submit_architecture") {

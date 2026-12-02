@@ -213,6 +213,10 @@ export const SCRUM_TOOL: ToolDef = {
             title: { type: "string", description: "short, plain" },
             story: { type: "string", description: "As a <who> I want <what> so that <why>, plus any business context given" },
             acceptance: { type: "string", description: "Markdown checklist of testable acceptance criteria" },
+            assumed: {
+              type: "array", items: { type: "string" },
+              description: "Every choice you made that the owner did not say: who or what is in scope, what is left out, a guess about wording. Short, one per entry.",
+            },
           },
         },
       },
