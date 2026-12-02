@@ -8,6 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FieldGroup } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Choice } from "../components/inputs.tsx";
 
@@ -58,6 +59,9 @@ export function SettingsPage({ onChanged }: { onChanged: () => void }) {
                     ...agents.filter((a) => a.enabled !== 0 || String(a.id) === (s.rollup_agent_id ?? "")).map((a) => ({ value: String(a.id), label: agentLabel(a) })),
                   ]}
                 />
+              </Field>
+              <Field label="Ask me to confirm new backlog items" hint="The product manager shows a draft with its assumptions first. Turn off to create items at once.">
+                <Switch checked={s.confirm_new_items !== "false"} onCheckedChange={(v) => set("confirm_new_items", String(v))} />
               </Field>
             </div>
             <label className="flex items-center gap-2 text-sm"><Checkbox checked={s.auto_run_plans === "true"} onCheckedChange={(v) => set("auto_run_plans", String(v === true))} /> Run plans right away (otherwise you press "Start N tasks")</label>

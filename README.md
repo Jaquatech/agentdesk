@@ -36,6 +36,7 @@ Each choice below has a reason; the file or doc with the detail is linked.
 - **Spending limits.** A daily limit and a per-sprint limit stop new calls once reached. Only finished calls count, so one call in progress can go a little over ([budget.ts](server/src/budget.ts)).
 - **Lean context.** A chat reply sends only the newest 10 messages (6 to 40, in Settings or per project); older ones live on as a short running summary of the chat. In a project, the project journal and an index of wiki pages go in each call; pages are read on demand with `read_wiki` and `search_wiki` ([chatHistory.ts](server/src/chatHistory.ts), [documents.ts](server/src/documents.ts)).
 - **Attachments read once and in parts.** An uploaded file is converted once to a Markdown copy, the first part goes into the prompt, and `read_attachment` reads the rest on request. An image is described once in a note, and later messages use the note instead of the image ([attachmentMarkdown.ts](server/src/attachmentMarkdown.ts)).
+- **A draft before the backlog changes.** In a Scrum chat the product manager's new items wait as a draft with their assumptions until you press "Yes, create it" (setting `confirm_new_items`). Why: a wrong guess costs a click instead of a refined, estimated item ([scrum.ts](server/src/scrum.ts)).
 - **Max answer tokens per agent.** Each agent has its own limit on how long one reply may be (default 32 000) ([apiLoop.ts](server/src/engines/apiLoop.ts)).
 - **Costs shown.** Each task shows its cost, the chat header shows tokens used and a rough size of the last prompt, Usage breaks cost down by day, agent, model and project (a "Kind of work" filter limits it to coding tasks, planning and chat, or Data factory runs and judging), and each sprint shows its spend. Why: you can see what a choice costs before you change it ([usage.ts](server/src/usage.ts)).
 - **A loop guard.** An agent that repeats the same failing call, or fails file edits again and again, is warned and then stopped, so it cannot quietly spend tokens on a loop ([loopGuard.ts](server/src/engines/loopGuard.ts)).
@@ -277,6 +278,11 @@ Scanned PDFs and photos of documents have no text to copy. The **Reading scans**
 
 Set a project's **How work is run** to *Scrum* (Projects). The chat then talks to a product manager instead of a planner, and the
 sidebar gets **Backlog & PIs**.
+
+New items start as a **draft**: under the product manager's reply you see each item's title, story and acceptance list, and an
+**Assumed** box with every choice it made that you did not state. **Yes, create it** puts the items in the backlog (the
+assumptions go into each item's request); **Change it** puts "Change the draft: " in the message box for you to finish and send.
+Turn this off with *Ask me to confirm new backlog items* in Settings to create items at once.
 
 ```
 business owner asks in the chat ("we need …", "review the backlog") – at any step
