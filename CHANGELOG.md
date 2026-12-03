@@ -1,5 +1,10 @@
 # Release notes
 
+## Unreleased
+
+### Changed
+- README: the screenshots are now the same 12 screens as the landing page (`docs/screenshots/*.webp`), and the 11 older PNG screenshots are removed.
+
 ## 1.9.0 (2026-12-02)
 
 ### Upgrading
