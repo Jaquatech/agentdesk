@@ -12,17 +12,18 @@ shows who is working, reviewing or taking a break (coffee, sofa, arcade, slot ma
 - Projects: a local git folder, a GitHub repository (pull requests through `gh`) or an Azure DevOps repository
   (pull requests through `az repos`).
 
-![The office: agents at their desks in team rooms, others on a break](docs/screenshots/office.png)
+![The office: agents at their desks in team rooms, others on a break](docs/screenshots/office.webp)
 
 ## Screenshots
 
 | | |
 |---|---|
-| ![Current sprint: tasks, developer summary and review](docs/screenshots/sprint.png)<br>**Sprint.** Tasks of the running sprint, with the developer's summary and the review. | ![Sprint complete: release notes](docs/screenshots/release-notes.png)<br>**Release.** A finished sprint with generated release notes, ready to release. |
-| ![Agents grouped by role and team](docs/screenshots/agents.png)<br>**Agents.** Planner, developers and reviewers, each with its own provider and model. | ![Editing an agent: model, thinking, teams](docs/screenshots/agent-settings.png)<br>**One agent.** Model recommendations, limits, starting context and teams. |
-| ![Agent gallery](docs/screenshots/gallery.png)<br>**Gallery.** Ready-made agents to add with one click. | ![Usage and billing](docs/screenshots/usage.png)<br>**Usage and billing.** Cost per day, agent, model and project. |
-| ![Office settings and logo](docs/screenshots/settings.png)<br>**Office settings.** Style, features and company logo. | ![Chat with the planner](docs/screenshots/chat.png)<br>**Chat.** Ask the planner for work; it splits it into tasks per branch. |
-| ![Project settings](docs/screenshots/project_settings.png)<br>**Project settings.** Project settings include all commands that are run for each action. | ![Documents](docs/screenshots/document_wiki.png)<br>**Documents.** Documents includes all markups from projects and planning agents and developers can access their own project and the general section of the documents. |
+| ![Mission control](docs/screenshots/home.webp)<br>**Mission control.** The office, what needs you, today's spend and the sprint, on one screen. | ![The office](docs/screenshots/office.webp)<br>**The office.** Agents at desks are working; everyone else is on a break. Click anyone to see their task. |
+| ![Running tasks](docs/screenshots/tasks.webp)<br>**Running tasks.** Every task is one branch: build, checks, review, merge. Cards move by themselves. | ![Plan in chat](docs/screenshots/chat.webp)<br>**Plan in chat.** The planner proposes tasks with owners and estimates. Nothing starts until you approve. |
+| ![Data factory: check and approve](docs/screenshots/factory-datasets.webp)<br>**Data factory: check and approve.** Sensitive data is found and replaced on your computer before any case reaches a model. | ![Data factory: run](docs/screenshots/factory-runs.webp)<br>**Data factory: run.** Every model answers every case, live, with the cost against your cap. |
+| ![Data factory: your votes](docs/screenshots/factory-review.webp)<br>**Data factory: your votes.** Vote with model names hidden, then see whether the judge agrees with you. | ![Data factory: report](docs/screenshots/factory-reports.webp)<br>**Data factory: report.** A recommendation with the numbers behind it, quality against cost, and what changed between runs. |
+| ![Project wiki](docs/screenshots/wiki.webp)<br>**Project wiki.** What the agents know about a project, read with tools instead of pasted into every prompt. | ![Agents and teams](docs/screenshots/agents.webp)<br>**Agents and teams.** Who runs which model, what each costs today and how often they pass review. |
+| ![Spend and limits](docs/screenshots/usage.webp)<br>**Spend and limits.** Per day, per sprint and per model. Limits stop new calls before they are crossed. | ![Office designer](docs/screenshots/office-settings.webp)<br>**Office designer.** Pick a style, add rooms and choose what goes in them, with a live preview. |
 
 ## Design choices
 
