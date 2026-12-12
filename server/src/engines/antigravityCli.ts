@@ -52,6 +52,19 @@ export function agySettings(mode: "read" | "write", rules: string[], useKey: boo
   };
 }
 
+/**
+ * Which tools to use, added to every prompt (about 400 characters). Measured: without it the agent searched with
+ * `grep` through run_command, was refused, and ended its turn. agy's own search and file tools need no permission.
+ */
+export function agyToolsNote(mode: "read" | "write", commandRules: string[]): string {
+  const prefixes = commandRules.map((r) => /^command\((.*)\)$/.exec(r)?.[1]).filter((c): c is string => !!c && c !== "*");
+  const files = mode === "write" ? "read and edit files with your file tools" : "read files with view_file; do not write any file";
+  const run = commandRules.includes("command(*)") ? "run_command may run any command."
+    : prefixes.length ? `run_command runs only commands that start with: ${prefixes.map((c) => `\`${c}\``).join(", ")}. One plain command per call (no &&, ; or |).`
+    : "run_command is not available.";
+  return `\n\n# Tools in this run\nSearch with grep_search, find_by_name and list_dir, and ${files}; they need no permission. ${run} Any other command is refused and ends your turn, so do not try it.`;
+}
+
 /** `agy` from AGENTDESK_AGY_BIN, else PATH, else the installer's ~/.local/bin (not on PATH for a server started outside a login shell). */
 export function agyProgram(): string {
   if (process.env.AGENTDESK_AGY_BIN) return process.env.AGENTDESK_AGY_BIN;
@@ -91,7 +104,9 @@ export class AntigravityCliEngine implements Engine {
     const own = (req.ownCommands?.commands ?? []).map((c) => c.trim()).filter((c) => /^[A-Za-z0-9 ._/\\:=@+-]+$/.test(c)).map((c) => `Bash(${c})`);
 
     // agy reads AGENTS.md and GEMINI.md itself, not CLAUDE.md; pass that as text like the Claude CLI engine does.
-    let prompt = `${req.system}${projectNotes(req.cwd)}\n\n${req.prompt}`;
+    const settings = agySettings(req.mode, [...rules, ...own], !!req.provider.apiKey);
+    const allow = (settings.permissions as { allow: string[] }).allow;
+    let prompt = `${req.system}${projectNotes(req.cwd)}\n\n${req.prompt}${agyToolsNote(req.mode, allow)}`;
     const files = req.attachments?.paths ?? [];
     prompt += claudeAttachmentPrompt(req.attachments, "your file reading tool");
     if (req.output) {
@@ -103,7 +118,7 @@ export class AntigravityCliEngine implements Engine {
     // Settings and schema go in files: inline JSON does not survive cmd.exe quoting on Windows.
     const tmp = mkdtempSync(join(tmpdir(), "agentdesk-agy-"));
     const settingsFile = join(tmp, "settings.json");
-    writeFileSync(settingsFile, JSON.stringify(agySettings(req.mode, [...rules, ...own], !!req.provider.apiKey)));
+    writeFileSync(settingsFile, JSON.stringify(settings));
     const args = ["--input-format=stream-json", "--output-format=stream-json", "--mode=accept-edits", `--settings=${settingsFile}`,
       "--disable-slash-commands"];
     if (req.provider.model) args.push(`--model=${req.provider.model}`);
@@ -127,6 +142,7 @@ export class AntigravityCliEngine implements Engine {
       req.onStep?.(entry);
     };
     const texts = new Map<number, string>();
+    let lastText = "";
     const price = req.provider.price;
     let stepCost = 0;
     const refused: string[] = [];
@@ -150,6 +166,7 @@ export class AntigravityCliEngine implements Engine {
             const text = (texts.get(idx) ?? "") + (s.text_delta ?? "");
             texts.set(idx, text);
             if (s.state !== "ACTIVE" && text.trim()) {
+              lastText = text.trim();
               req.onActivity?.("thinking");
               req.onLog?.(text.slice(0, 500));
               const u = s.usage ? usageOf(s.usage) : undefined;
@@ -196,7 +213,9 @@ export class AntigravityCliEngine implements Engine {
     // Headless agy cannot stop and ask: a refused call ends the turn. Show each one so the allowed list can be widened.
     for (const d of refused) add({ kind: "error", text: `Refused (not in the allowed list): ${d}` });
     const usage = usageOf(res.usage ?? {});
-    const summary = String(res.response ?? "").trim();
+    // agy's response joins every message of the turn ("Next, I'll ..."); the summary is the last one, as with Claude Code.
+    const response = String(res.response ?? "").trim();
+    const summary = lastText && response.endsWith(lastText) ? lastText : response;
     const ok = res.status === "SUCCESS";
     const out: EngineResult = {
       transcript,
@@ -215,7 +234,7 @@ export class AntigravityCliEngine implements Engine {
     if (req.output && out.ok) {
       const structured = res.structured_output;
       const parsed = structured && typeof structured === "object" && !Array.isArray(structured)
-        ? structured as Record<string, unknown> : lastJsonBlock(summary);
+        ? structured as Record<string, unknown> : lastJsonBlock(response);
       if (parsed) out.output = parsed;
       else {
         out.ok = false;

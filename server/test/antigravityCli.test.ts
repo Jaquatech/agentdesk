@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AntigravityCliEngine, agyCommandRules, agySettings } from "../src/engines/antigravityCli.ts";
+import { AntigravityCliEngine, agyCommandRules, agySettings, agyToolsNote } from "../src/engines/antigravityCli.ts";
 import { DEFAULT_WORKER_TOOLS, type EngineRequest } from "../src/engines/types.ts";
 import { openDb } from "../src/db.ts";
 
@@ -82,6 +82,16 @@ describe("Antigravity permission rules", () => {
   });
 });
 
+describe("tools note", () => {
+  it("points to agy's own search tools and lists the allowed command prefixes", () => {
+    const note = agyToolsNote("write", ["command(npm test)", "command(npm run)"]);
+    expect(note).toContain("grep_search");
+    expect(note).toContain("`npm test`, `npm run`");
+    expect(agyToolsNote("read", agyCommandRules("read", []))).toContain("do not write any file");
+    expect(agyToolsNote("write", [])).toContain("run_command is not available");
+  });
+});
+
 describe("AntigravityCliEngine", () => {
   it("sends the prompt on stdin, pins accept-edits, and reads the answer, tokens and steps", async () => {
     const { res, seen, settings } = await run([
@@ -90,7 +100,8 @@ describe("AntigravityCliEngine", () => {
       step({ step_index: 1, state: "DONE", step_type: "agent_response", text_delta: "ing.", usage: { input_tokens: 100, output_tokens: 10, thinking_tokens: 5, cache_read_tokens: 40 } }),
       step({ step_index: 2, state: "ACTIVE", step_type: "tool", tool_name: "run_command", tool_info: { name: "run_command", parameters: { CommandLine: "npm test" } } }),
       step({ step_index: 2, state: "DONE", step_type: "tool", tool_name: "run_command", tool_info: { name: "run_command", parameters: { CommandLine: "npm test" }, output: "ok" } }),
-      result({ response: "All done.", usage: { input_tokens: 100, output_tokens: 10, thinking_tokens: 5, cache_read_tokens: 40 } }),
+      step({ step_index: 3, state: "DONE", step_type: "agent_response", text_delta: "All done." }),
+      result({ response: "Looking.All done.", usage: { input_tokens: 100, output_tokens: 10, thinking_tokens: 5, cache_read_tokens: 40 } }),
     ]);
     expect(res.ok).toBe(true);
     expect(res.summary).toBe("All done.");
@@ -103,6 +114,7 @@ describe("AntigravityCliEngine", () => {
     expect(msg.event).toBe("user");
     expect(msg.message.content).toContain("SYSTEM TEXT");
     expect(msg.message.content).toContain("TASK PROMPT");
+    expect(msg.message.content).toContain("# Tools in this run");
     expect(settings.permissions.allow).toContain("command(npm test)");
     expect(res.transcript?.find((e) => e.kind === "model")).toMatchObject({ text: "Looking.", tokens: { in: 140, out: 15, cacheRead: 40 } });
     expect(res.transcript?.some((e) => e.kind === "tool" && e.tool === "run_command")).toBe(true);
