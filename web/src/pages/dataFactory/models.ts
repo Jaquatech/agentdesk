@@ -16,7 +16,7 @@ export type PriceFields = {
 /** Providers a model can be added for, from the raw `/api/providers` response (`{ providers, defaults }`). */
 export function usableProviders(data: { providers?: Provider[] } | null | undefined): Provider[] {
   const list = data && !Array.isArray(data) ? data.providers : undefined;
-  return Array.isArray(list) ? list.filter((p) => p.kind !== "claude-cli") : [];
+  return Array.isArray(list) ? list.filter((p) => p.kind !== "claude-cli" && p.kind !== "antigravity-cli") : [];
 }
 
 const FAMILY_PREFIXES: Record<string, RegExp> = {

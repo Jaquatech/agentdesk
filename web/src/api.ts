@@ -27,7 +27,7 @@ export const del = <T = unknown>(url: string) => api<T>("DELETE", url);
 // ---------- types ----------
 
 export type Role = "planner" | "worker" | "reviewer";
-export type ProviderKind = "anthropic" | "openai" | "ollama" | "claude-cli";
+export type ProviderKind = "anthropic" | "openai" | "ollama" | "claude-cli" | "antigravity-cli";
 export type Appearance = { shirt?: string; hair?: string; skin?: string; hairStyle?: number };
 
 export type Agent = {

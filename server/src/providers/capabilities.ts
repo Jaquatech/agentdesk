@@ -22,6 +22,7 @@ export async function getCapabilities(kind: ProviderKind, baseUrl: string, model
   if (kind === "anthropic" || kind === "claude-cli") {
     return { vision: true, tools: true, source: kind === "claude-cli" ? "Claude Code reads images with its Read tool" : "Claude models" };
   }
+  if (kind === "antigravity-cli") return { vision: null, tools: true, source: "Antigravity CLI uses its own tools" };
   if (!model) return { vision: null, tools: null, source: "no model chosen" };
   if (kind === "ollama") {
     const key = `${ollamaRoot(baseUrl)}|${model}`;

@@ -8,7 +8,7 @@ shows who is working, reviewing or taking a break (coffee, sofa, arcade, slot ma
 - Runs locally: the server listens on `127.0.0.1` only. Only the server calls model APIs; API keys are encrypted on
   disk and never sent to the browser.
 - Any model provider: Anthropic API, any OpenAI-compatible endpoint (OpenAI, Azure OpenAI, vLLM, LM Studio,
-  llama.cpp, OpenLLM), Ollama, or the Claude Code CLI (`claude -p`).
+  llama.cpp, OpenLLM), Ollama, the Claude Code CLI (`claude -p`) or Google's Antigravity CLI (`agy -p`).
 - Projects: a local git folder, a GitHub repository (pull requests through `gh`) or an Azure DevOps repository
   (pull requests through `az repos`).
 
@@ -58,6 +58,7 @@ needed for the matching feature:
 | GitHub CLI (`gh`) | opening and merging pull requests for GitHub projects |
 | Azure CLI (`az`) with the DevOps extension | opening pull requests for Azure DevOps projects |
 | Claude Code CLI (`claude`) | agents on the *Claude Code CLI* provider type |
+| Antigravity CLI (`agy`) | agents on the *Antigravity CLI* provider type |
 | Ollama | local models, or Ollama Cloud (Base URL `https://ollama.com` + API key) |
 
 An API key (Anthropic or OpenAI-compatible) is only needed for real work; `npm run demo` runs without one.
@@ -138,6 +139,7 @@ gh auth login                                   # GitHub projects: push, pull re
 az login                                        # Azure DevOps projects
 az extension add --name azure-devops
 npm install -g @anthropic-ai/claude-code        # Claude Code CLI agents; then run `claude` once to sign in
+# Antigravity CLI agents: install agy from antigravity.google, then run `agy` once to sign in
 ```
 
 Git itself uses your normal sign-in (Git Credential Manager on Windows, Keychain on macOS) for cloning and
@@ -379,6 +381,7 @@ The Data factory tests models on your own cases: you import a file of questions,
 | Provider type | How the agent works |
 |---|---|
 | Claude Code CLI | `claude -p --output-format stream-json` in the worktree, with the agent's allowed commands (`Bash(npm test:*)`, …). Uses the provider's key if set, else your Claude Code sign-in. Cost comes from the CLI. The wiki in the prompt is the index plus the Overview page, because this engine has no read_wiki tool. |
+| Antigravity CLI | `agy -p --output-format stream-json --mode accept-edits` in the worktree, with the agent's allowed commands as session-only permission rules (`command(npm test)`, …). Uses your `agy` sign-in, or the provider's key as a Gemini API key. agy reports tokens, not money: cost = tokens × the model's price when Model prices has one, else unknown. Plans and verdicts use `--json-schema`. Like Claude Code it has no read_wiki tool, so the wiki in the prompt is the index plus the Overview page. AgentDesk finds `agy` on `PATH`, then in `~/.local/bin`; `AGENTDESK_AGY_BIN` overrides both. |
 | Anthropic / OpenAI-compatible / Ollama | Built-in tool loop: `list_files`, `read_file`, `search`, `read_wiki`, `search_wiki`, `write_file`, `edit_file`, `write_wiki`, `run_command`, then a final tool. See **Permissions** below. Cost = tokens × the model's price (Spend & limits → Model prices). |
 
 Those API agents send **Max answer tokens** with each model call (the agent form, beside Thinking; default 32 000).
@@ -465,6 +468,16 @@ Agents never get a free hand. Every rule below is enforced by the server, not by
    They read your own user settings only (`--setting-sources user`, so your user-level allow rules and hooks still
    apply). A repository's settings, hooks, skills and `.mcp.json` are ignored, and no MCP server is connected, your own included (`--strict-mcp-config`). Its `CLAUDE.md`
    and `.claude/CLAUDE.md` are passed as text, at most 20 000 characters, with a note that they grant no permissions.
+8. **Antigravity CLI agents** run in accept-edits mode: file reads and edits inside the worktree (and the chat's
+   attachment folder for the planner) are allowed, nothing outside it. The allowed list goes to agy for that session
+   only (`--settings`, never saved): each `Bash(x:*)` rule becomes `command(x)`, which matches one plain command, so
+   `npm test && rm -rf x` is refused even with `npm test` allowed. Planners and reviewers may run only
+   `git diff/log/show/status` and `ls`, and every file write is refused. In both modes `git` with `--output`,
+   `--ext-diff` or `--textconv`, MCP tools and web access are refused, and `toolPermission` is pinned to
+   `request-review`, so a user setting of always-proceed does not apply. Headless agy cannot ask: a refused command is
+   shown in red in Activity, and the agent usually ends its turn there, so widen the list and press Retry.
+   Unlike Claude Code, agy has no switch to ignore a repository's own files: it reads the repository's `AGENTS.md`,
+   `GEMINI.md` and `.agents/` rules, hooks and MCP settings (MCP tools stay refused). Use it on repositories you trust.
 
 ### What the rules do not cover
 

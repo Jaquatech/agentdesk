@@ -129,11 +129,11 @@ export function registerUsage(app: FastifyInstance, db: DB) {
 
   /**
    * Re-prices past API-loop runs with the current price table (e.g. after fixing a price). The Claude CLI reports its
-   * own cost, so its runs keep it. A run's tokens are totals, so the long-prompt tier is judged on the average call.
+   * own cost, so its runs keep it. Antigravity CLI runs are priced from tokens like the API loop. A run's tokens are totals, so the long-prompt tier is judged on the average call.
    */
   app.post("/api/usage/reprice", async () => {
     const runs = db.prepare(`SELECT id, model, engine, turns, tokens_in, cache_read, cache_write, tokens_out FROM runs
-      WHERE engine IN ('anthropic','openai','ollama') AND status != 'running'`).all() as
+      WHERE engine IN ('anthropic','openai','ollama','antigravity-cli') AND status != 'running'`).all() as
       { id: number; model: string; engine: string; turns: number | null; tokens_in: number; cache_read: number; cache_write: number; tokens_out: number }[];
     const upd = db.prepare("UPDATE runs SET cost_usd = ? WHERE id = ?");
     let changed = 0;

@@ -53,6 +53,13 @@ export class DB {
 
 
 // Each entry runs once, in order. Never edit an applied migration; add a new one.
+/**
+ * A migration that starts with this marker runs with foreign keys off, for a table rebuild (SQLite's
+ * "12-step" ALTER): dropping a table with foreign keys on would null or delete the rows that point at it.
+ * `PRAGMA foreign_key_check` must find nothing before the change is committed.
+ */
+const FOREIGN_KEYS_OFF = "-- foreign keys off";
+
 const MIGRATIONS: string[] = [
   `
   CREATE TABLE users (
@@ -607,6 +614,25 @@ const MIGRATIONS: string[] = [
   ALTER TABLE projects ADD COLUMN budget_day_usd REAL;
   ALTER TABLE projects ADD COLUMN budget_sprint_usd REAL;
   `,
+  // Provider type antigravity-cli. SQLite cannot change a CHECK constraint, so the table is rebuilt with the same
+  // columns and ids. Runs with foreign keys off (see FOREIGN_KEYS_OFF), so agents keep their provider.
+  `${FOREIGN_KEYS_OFF}
+  CREATE TABLE providers_new (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL CHECK (kind IN ('anthropic','openai','ollama','claude-cli','antigravity-cli')),
+    base_url TEXT NOT NULL DEFAULT '',
+    secret_id INTEGER REFERENCES secrets(id) ON DELETE SET NULL,
+    default_model TEXT NOT NULL DEFAULT '',
+    price_in REAL NOT NULL DEFAULT 0,
+    price_out REAL NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+  INSERT INTO providers_new (id, name, kind, base_url, secret_id, default_model, price_in, price_out, created_at)
+    SELECT id, name, kind, base_url, secret_id, default_model, price_in, price_out, created_at FROM providers;
+  DROP TABLE providers;
+  ALTER TABLE providers_new RENAME TO providers;
+  `,
 ];
 
 export function openDb(file: string): DB {
@@ -620,10 +646,17 @@ export function openDb(file: string): DB {
   let version = row?.version ?? 0;
   if (!row) db.prepare("INSERT INTO schema_version (version) VALUES (0)").run();
   for (; version < MIGRATIONS.length; version++) {
-    db.transaction(() => {
-      db.exec(MIGRATIONS[version]);
-      db.prepare("UPDATE schema_version SET version = ?").run(version + 1);
-    })();
+    const rebuild = MIGRATIONS[version].startsWith(FOREIGN_KEYS_OFF);
+    if (rebuild) db.pragma("foreign_keys = OFF"); // has no effect inside a transaction
+    try {
+      db.transaction(() => {
+        db.exec(MIGRATIONS[version]);
+        if (rebuild && db.prepare("PRAGMA foreign_key_check").all().length) throw new Error(`Migration ${version + 1} left broken references`);
+        db.prepare("UPDATE schema_version SET version = ?").run(version + 1);
+      })();
+    } finally {
+      if (rebuild) db.pragma("foreign_keys = ON");
+    }
   }
   // Starter model prices, once (an edited or deleted price is never brought back).
   if (!db.prepare("SELECT value FROM settings WHERE key = 'prices_seeded'").get()) {
