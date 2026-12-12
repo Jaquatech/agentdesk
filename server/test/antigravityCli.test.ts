@@ -82,6 +82,17 @@ describe("Antigravity permission rules", () => {
   });
 });
 
+describe("cost", () => {
+  it("prices the turn's totals, not the few steps that carry usage", async () => {
+    const price = { model: "gemini-test", price_in: 3, price_out: 15, cache_read: 0.15, cache_write: 0, long_threshold: 0, long_multiplier: 1 };
+    const { res } = await run([
+      step({ step_index: 1, state: "DONE", step_type: "agent_response", text_delta: "ok", usage: { input_tokens: 10, output_tokens: 1 } }),
+      result({ response: "ok", usage: { input_tokens: 1_000_000, output_tokens: 100_000, thinking_tokens: 0, cache_read_tokens: 1_000_000 } }),
+    ], "write", { provider: { model: "gemini-test", kind: "antigravity-cli", price } } as Partial<EngineRequest>);
+    expect(res.costUsd).toBeCloseTo(3 + 1.5 + 0.15, 6);
+  });
+});
+
 describe("tools note", () => {
   it("points to agy's own search tools and lists the allowed command prefixes", () => {
     const note = agyToolsNote("write", ["command(npm test)", "command(npm run)"]);

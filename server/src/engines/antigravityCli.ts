@@ -144,7 +144,6 @@ export class AntigravityCliEngine implements Engine {
     const texts = new Map<number, string>();
     let lastText = "";
     const price = req.provider.price;
-    let stepCost = 0;
     const refused: string[] = [];
     let r: Awaited<ReturnType<typeof runProgram>>;
     try {
@@ -170,7 +169,6 @@ export class AntigravityCliEngine implements Engine {
               req.onActivity?.("thinking");
               req.onLog?.(text.slice(0, 500));
               const u = s.usage ? usageOf(s.usage) : undefined;
-              if (u && price) stepCost += callCost(price, u);
               // Same shape as the API loop: `in` counts cached input too.
               add({ kind: "model", text: text.slice(0, 20_000), ms: s.duration_seconds ? Math.round(s.duration_seconds * 1000) : undefined,
                 tokens: u ? { in: u.input + u.cacheRead, out: u.output, cacheRead: u.cacheRead } : undefined });
@@ -222,8 +220,9 @@ export class AntigravityCliEngine implements Engine {
       ok,
       summary,
       turns: res.num_turns ?? 0,
-      // agy reports tokens, not money: priced per model call when the model has a price, otherwise unknown.
-      costUsd: price ? Math.round((stepCost || callCost(price, usage)) * 1e6) / 1e6 : null,
+      // agy reports tokens, not money: priced from the turn's totals when the model has a price, otherwise unknown.
+      // Not from the steps: agy puts usage on only some of them (a real build: steps summed to 5% of the total).
+      costUsd: price ? Math.round(callCost(price, usage) * 1e6) / 1e6 : null,
       tokensIn: usage.input,
       cacheRead: usage.cacheRead,
       cacheWrite: 0,
