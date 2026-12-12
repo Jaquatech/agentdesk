@@ -28,8 +28,8 @@ Node >= 22.13 (uses the built-in `node:sqlite`). The UI is shadcn/ui on Tailwind
 | Routes (settings, secrets, providers, agents, projects, chats, tasks, approvals, events) | `server/src/routes.ts` |
 | Schema: append-only `MIGRATIONS` array | `server/src/db.ts` |
 | Planner, task pipeline (worktree, build, commit, checks, review rounds, PR, merge), approvals | `server/src/orchestrator/orchestrator.ts`, `git.ts`, `prompts.ts`, `shell.ts` |
-| Engines: Claude CLI, built-in API loop, demo | `server/src/engines/` (Claude CLI runs with `--setting-sources user --strict-mcp-config`, never `--bare`; pre-approved rules go through `cliAllowedTools`: never a bare file tool or a plain git read prefix; `ownCommands`: the build call may run the exact verify lines, in the project's shell, never a prefix, none with an env file for checks; `ownCommandRules` gives the CLI a rule only for plain single commands; `projectNotes.ts` passes the project's `CLAUDE.md` as text, 20 000 characters at most) |
-| Providers (Anthropic, OpenAI-compatible, Ollama, Claude CLI), capabilities | `server/src/providers/` |
+| Engines: Claude CLI, Antigravity CLI, built-in API loop, demo | `server/src/engines/` (Antigravity CLI (`antigravityCli.ts`) runs `agy -p=` with the prompt as one stream-json message on stdin, `--mode=accept-edits`, and a session-only `--settings` file from `agySettings`: `command(<prefix>)` rules from `agyCommandRules`, `write_file(*)` denied in read mode, `toolPermission` pinned; `isCliKind` in `providers/types.ts` covers both CLI kinds; Claude CLI runs with `--setting-sources user --strict-mcp-config`, never `--bare`; pre-approved rules go through `cliAllowedTools`: never a bare file tool or a plain git read prefix; `ownCommands`: the build call may run the exact verify lines, in the project's shell, never a prefix, none with an env file for checks; `ownCommandRules` gives the CLI a rule only for plain single commands; `projectNotes.ts` passes the project's `CLAUDE.md` as text, 20 000 characters at most) |
+| Providers (Anthropic, OpenAI-compatible, Ollama, Claude CLI, Antigravity CLI), capabilities | `server/src/providers/` |
 | Teams: who plans, builds, reviews (`pickAgent`, `teamAgents`, architect and security slots) | `server/src/teams.ts` |
 | Agent gallery: ready-made agent templates | `server/src/gallery.ts` |
 | Model guide: which model for which work, "seen" vs "expected" ratings | `server/src/modelGuide.ts` |
@@ -90,7 +90,7 @@ Full text in `docs/standards.md`; decisions (Settled / Known and open) in `docs/
 
 ## Rules
 
-- **Migrations:** never edit an applied one; append a new string to `MIGRATIONS`.
+- **Migrations:** never edit an applied one; append a new string to `MIGRATIONS`. A table rebuild (e.g. to change a CHECK) starts with `FOREIGN_KEYS_OFF` so `openDb` runs it with foreign keys off and checks `foreign_key_check` before committing.
 - **Secrets:** API keys are encrypted in the vault (`crypto.ts`); values never leave the server and are never printed, logged, committed or sent to the UI. Logs carry outcomes, not values.
 - **Local only:** the server binds to 127.0.0.1 and refuses other hosts and cross-site writes. Keep it that way. It also sends a strict CSP (`server/src/securityHeaders.ts`): the UI must not need inline scripts or any other host, and a change that does is a security decision.
 - **Base ref:** new branches start from `baseRef`, diffs and logs compare with `comparisonRef` (`orchestrator/git.ts`); never write `origin/<base>` by hand.

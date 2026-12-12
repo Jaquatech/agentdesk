@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Upgrading
+
+The first start updates the database: the providers table is rebuilt to allow the new provider type (same rows and ids). Stop AgentDesk, back up the `data` folder, then run `npm run setup`.
+
+### Added
+- Provider type **Antigravity CLI**: agents run Google's `agy -p` in the worktree with your agy sign-in (or a Gemini API key), like the Claude Code CLI type. The agent's allowed commands become session-only agy permission rules; planners and reviewers are read-only; plans and verdicts use `--json-schema`; tokens come from agy's stream and are priced from Model prices when the model has a price. Test connection lists the models from `agy models`. `AGENTDESK_AGY_BIN` sets the program's path; otherwise `PATH`, then `~/.local/bin`.
+
 ### Changed
 - README: the screenshots are now the same 12 screens as the landing page (`docs/screenshots/*.webp`), and the 11 older PNG screenshots are removed.
 

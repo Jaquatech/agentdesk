@@ -13,6 +13,7 @@ const KINDS: Record<ProviderKind, { label: string; note: string; needsKey: boole
   openai: { label: "OpenAI-compatible", note: "OpenAI, Azure OpenAI (v1), vLLM, LM Studio, llama.cpp server, OpenLLM.", needsKey: false, model: "gpt-5" },
   ollama: { label: "Ollama (local or cloud)", note: "Local Ollama needs no key. For Ollama Cloud set Base URL https://ollama.com and add your API key (ollama.com/settings/keys).", needsKey: false, model: "qwen3:8b" },
   "claude-cli": { label: "Claude Code CLI", note: "Runs `claude -p` in the worktree (needs Claude Code installed). Key optional: without it your Claude Code sign-in is used.", needsKey: false, model: "sonnet" },
+  "antigravity-cli": { label: "Antigravity CLI", note: "Runs Google's `agy -p` in the worktree (needs Antigravity CLI installed and signed in). Key optional: a Gemini API key, else your agy sign-in is used. Leave the model empty for agy's default.", needsKey: false, model: "" },
 };
 
 export function ProvidersPage() {
@@ -36,7 +37,7 @@ export function ProvidersPage() {
   };
 
   return (
-    <Page title="Models & keys" purpose="Connect Anthropic, any OpenAI-compatible endpoint, Ollama on this machine, or the Claude CLI.">
+    <Page title="Models & keys" purpose="Connect Anthropic, any OpenAI-compatible endpoint, Ollama on this machine, the Claude Code CLI or the Antigravity CLI.">
       <p className="text-sm text-muted-foreground">
         Only this local server talks to model APIs. Keys are encrypted on this machine with a key file kept outside the database,
         and are never sent back to the browser.
@@ -144,7 +145,7 @@ function ProviderForm({ p, secrets, defaults, onClose, onSaved }: {
           </Field>
         </div>
         <p className="text-sm text-muted-foreground">{KINDS[kind].note}</p>
-        {kind !== "claude-cli" && (
+        {kind !== "claude-cli" && kind !== "antigravity-cli" && (
           <Field label="Base URL" hint="Leave empty for the default.">
             <NoFillInput className="font-mono" value={f.base_url ?? ""} onChange={(e) => set("base_url", e.target.value)} placeholder={defaults[kind]} />
           </Field>

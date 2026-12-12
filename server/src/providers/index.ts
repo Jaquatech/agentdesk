@@ -6,6 +6,7 @@ import { OpenAICompatibleProvider } from "./openai.ts";
 import type { ChatProvider, ProviderKind } from "./types.ts";
 import { ApiLoopEngine } from "../engines/apiLoop.ts";
 import { ClaudeCliEngine } from "../engines/claudeCli.ts";
+import { AntigravityCliEngine, agyProgram } from "../engines/antigravityCli.ts";
 import { DemoEngine } from "../engines/demo.ts";
 import { runProgram } from "../orchestrator/shell.ts";
 import { findPrice } from "../pricing.ts";
@@ -21,6 +22,7 @@ export const DEFAULT_BASE_URL: Record<ProviderKind, string> = {
   openai: "https://api.openai.com/v1",
   ollama: "http://localhost:11434/v1",
   "claude-cli": "",
+  "antigravity-cli": "",
 };
 
 export function makeChatProvider(kind: ProviderKind, baseUrl: string, apiKey?: string): ChatProvider | undefined {
@@ -58,7 +60,9 @@ const demoMode = () => process.env.AGENTDESK_DEMO === "1";
 export function engineFor(provider: ResolvedProvider): Engine {
   if (engineOverride.engine) return engineOverride.engine;
   if (demoMode()) return demoEngine;
-  return provider.kind === "claude-cli" ? new ClaudeCliEngine() : new ApiLoopEngine();
+  if (provider.kind === "claude-cli") return new ClaudeCliEngine();
+  if (provider.kind === "antigravity-cli") return new AntigravityCliEngine();
+  return new ApiLoopEngine();
 }
 
 /** Cheap connectivity check for the Providers page: list models (or `claude --version`). */
@@ -70,6 +74,18 @@ export async function testProvider(db: DB, vault: Vault, p: ProviderRow, apiKey?
       return r.code === 0
         ? { ok: true, message: `Claude Code ${r.stdout.trim()}`, models: ["haiku", "sonnet", "opus"] }
         : { ok: false, message: "Claude Code CLI not found on PATH" };
+    }
+    if (p.kind === "antigravity-cli") {
+      const program = agyProgram();
+      const v = await runProgram(program, ["--version"], { cwd: process.cwd(), timeoutMs: 20_000 });
+      if (v.code !== 0) return { ok: false, message: "Antigravity CLI (agy) not found on PATH or in ~/.local/bin. Set AGENTDESK_AGY_BIN to its path." };
+      // `agy models` prints "<id>\t<label>" per line and needs the sign-in (or a key), so it also checks that.
+      const key = apiKey ?? secretValue(db, vault, p.secret_id);
+      const m = await runProgram(program, ["models"], { cwd: process.cwd(), timeoutMs: 30_000, env: key ? { GEMINI_API_KEY: key } : {} });
+      const models = m.stdout.split(/\r?\n/).map((l) => l.split("\t")[0].trim()).filter((l) => /^[\w.:-]+$/.test(l));
+      return m.code === 0 && models.length
+        ? { ok: true, message: `Antigravity CLI ${v.stdout.trim()}, ${models.length} models`, models }
+        : { ok: false, message: `Antigravity CLI ${v.stdout.trim()} is installed but could not list models. Run \`agy\` once to sign in.` };
     }
     if (p.base_url && !/^https?:\/\/[^\s/]+/i.test(p.base_url)) return { ok: false, message: `Base URL must start with http:// or https:// (got "${p.base_url}")` };
     const chat = makeChatProvider(p.kind, p.base_url, apiKey ?? secretValue(db, vault, p.secret_id))!;

@@ -20,6 +20,7 @@ import { renderPdfPages } from "../pdfPages.ts";
 import { scanMarkdown, scanPrompt } from "../scanReader.ts";
 import { parseRules } from "../attachmentRules.ts";
 import { getCapabilities } from "../providers/capabilities.ts";
+import { isCliKind } from "../providers/types.ts";
 import { placeEnvFile, type EnvFileHandle } from "./envFile.ts";
 import { blockingTask, dropCircularAfter, isStuck, unmergedDependency, waitKey } from "./overlap.ts";
 import { setupProblem } from "../verifyHelp.ts";
@@ -252,7 +253,7 @@ export class Orchestrator {
     const offerWiki = !!project && o.wiki !== "none";
     // The switch is read on every call. Off: General pages only, no page writes, and no text that asks for them.
     const wikiOff = !!project && project.project_wiki === 0;
-    const depth = !offerWiki ? null : provider.kind === "claude-cli" ? "claude" as const : o.wiki === "job" ? "job" as const : "index" as const;
+    const depth = !offerWiki ? null : isCliKind(provider.kind) ? "claude" as const : o.wiki === "job" ? "job" as const : "index" as const;
     const system = [
       o.agent.context || ROLE_TEMPLATES[o.agent.role],
       project?.context ? `# Project notes\n${project.context}` : "",
@@ -262,7 +263,7 @@ export class Orchestrator {
     const output = wikiOff && o.output ? withoutWikiField(o.output) : o.output;
     const runId = this.startRun({
       taskId: o.taskId, chatId: o.chatId, projectId: o.projectId ?? project?.id, sprintId: o.sprintId, itemId: o.itemId, agent: o.agent, kind: o.kind,
-      round: o.round ?? 0, model: provider.model || (provider.kind === "claude-cli" ? "claude-cli default" : ""), engine: provider.kind,
+      round: o.round ?? 0, model: provider.model || (isCliKind(provider.kind) ? `${provider.kind} default` : ""), engine: provider.kind,
     });
     const lines: string[] = [];
     this.db.prepare("UPDATE runs SET prompt_chars = ? WHERE id = ?").run(system.length + prompt.length, runId);
@@ -327,7 +328,7 @@ export class Orchestrator {
     const chat = this.db.prepare("SELECT project_id FROM chats WHERE id = ?").get(chatId) as { project_id: number } | undefined;
     if (!chat) return null;
     const p = resolveProvider(this.db, this.vault, agent);
-    if (p.kind === "claude-cli") return fail("Claude CLI cannot read scans here, pick an agent with an API provider");
+    if (isCliKind(p.kind)) return fail("A CLI agent cannot read scans here, pick an agent with an API provider");
     const caps = await getCapabilities(p.kind, p.baseUrl, p.model, p.apiKey);
     if (caps.vision === false) return fail("the chosen agent's model cannot read images");
     let rendered: Awaited<ReturnType<typeof renderPdfPages>>;

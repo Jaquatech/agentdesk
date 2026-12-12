@@ -3,7 +3,7 @@ import type { Vault } from "../crypto.ts";
 import { overBudget } from "../budget.ts";
 import { callCost, findPrice } from "../pricing.ts";
 import { makeChatProvider, secretValue, type ProviderRow } from "../providers/index.ts";
-import { textOf, type ChatProvider } from "../providers/types.ts";
+import { isCliKind, textOf, type ChatProvider } from "../providers/types.ts";
 
 /** Tests replace the chat provider here, like `engineOverride` in providers/index.ts. */
 export const evalHooks: { chat?: ChatProvider } = {};
@@ -49,7 +49,7 @@ export async function evalCall(db: DB, vault: Vault, o: EvalCallInput): Promise<
 
   const p = db.prepare("SELECT * FROM providers WHERE id = ?").get(o.providerId) as ProviderRow | undefined;
   if (!p) return failure("The provider of this model no longer exists");
-  if (p.kind === "claude-cli") return failure("The Claude CLI cannot be tested as a model here. Use an API provider.");
+  if (isCliKind(p.kind)) return failure("A CLI provider cannot be tested as a model here. Use an API provider.");
 
   let chat: ChatProvider | undefined;
   if (!demoMode()) {

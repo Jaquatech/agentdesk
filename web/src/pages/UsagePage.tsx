@@ -351,7 +351,7 @@ function ModelTable({ rows, total }: { rows: Usage["byModel"]; total: number }) 
             const share = total > 0 ? (r.cost_usd / total) * 100 : 0;
             return (
               <TableRow key={r.model + r.engine}>
-                <TableCell><span className="font-mono">{r.model}</span> <span className="text-xs text-muted-foreground">{r.engine === "claude-cli" ? "Claude Code" : r.engine}</span></TableCell>
+                <TableCell><span className="font-mono">{r.model}</span> <span className="text-xs text-muted-foreground">{r.engine === "claude-cli" ? "Claude Code" : r.engine === "antigravity-cli" ? "Antigravity" : r.engine}</span></TableCell>
                 <TableCell className="text-muted-foreground">{kindWords(r.kinds)}</TableCell>
                 <TableCell className="text-right tabular-nums">{r.runs}</TableCell>
                 <TableCell className="text-right tabular-nums">{fmtTokens(totalTokens(r))}</TableCell>

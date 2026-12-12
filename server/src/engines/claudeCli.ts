@@ -36,11 +36,11 @@ export function ownCommandRules(commands: string[]): string[] {
 }
 
 /** The "# Attached by the user" block. The CLI reads files itself, so sent files are paths and skipped files are named with the reason. */
-export function claudeAttachmentPrompt(att: PromptAttachments | undefined): string {
+export function claudeAttachmentPrompt(att: PromptAttachments | undefined, readWith = "the Read tool"): string {
   if (!att || (!att.paths.length && !att.skipped.length && !att.texts.length && !att.images.length)) return "";
   const read = att.readPaths ?? [];
   const parts: string[] = [];
-  if (read.length) parts.push(`Read these with the Read tool (images too):\n${read.map((f) => `- ${f}`).join("\n")}`);
+  if (read.length) parts.push(`Read these with ${readWith} (images too):\n${read.map((f) => `- ${f}`).join("\n")}`);
   if (att.images.length) parts.push(`${att.images.map((i) => `- ${i.name} (image)`).join("\n")}\n${IMAGE_NOTE_LINE}`);
   if (att.skipped.length) parts.push(`${att.skipped.map((s) => `- ${s}`).join("\n")}\n${UNSENT_REPLY}`);
   for (const t of att.texts) {

@@ -44,7 +44,12 @@ export interface ChatProvider {
   listModels(): Promise<string[]>;
 }
 
-export type ProviderKind = "anthropic" | "openai" | "ollama" | "claude-cli";
+export type ProviderKind = "anthropic" | "openai" | "ollama" | "claude-cli" | "antigravity-cli";
+
+/** Kinds that run a coding agent's own program in the worktree instead of the built-in tool loop. */
+export function isCliKind(kind: ProviderKind): boolean {
+  return kind === "claude-cli" || kind === "antigravity-cli";
+}
 
 export type ProviderConfig = {
   kind: ProviderKind;

@@ -4,6 +4,7 @@ import type { DatasetFormat } from "./datasetParser.ts";
 import { DatasetInUseError, deleteDataset, importDataset } from "./datasets.ts";
 import { modelFamily, priceStatus } from "./modelFamily.ts";
 import type { Vault } from "../crypto.ts";
+import { isCliKind, type ProviderKind } from "../providers/types.ts";
 import { registerJudgeConfig } from "./judgeConfig.ts";
 import { registerJudgeRoutes } from "./judgeRoutes.ts";
 import { interruptJudges } from "./judgeRunner.ts";
@@ -145,9 +146,9 @@ export function registerDataFactory(app: FastifyInstance, db: DB, dataDir: strin
     const b = (req.body ?? {}) as { provider_id?: unknown; model?: unknown; for_test?: unknown; for_judge?: unknown; note?: unknown };
     const model = typeof b.model === "string" ? b.model.trim() : "";
     if (!model || model.length > 200) return fail(reply, 400, "Give the model id, 1 to 200 characters");
-    const provider = db.prepare("SELECT id, kind FROM providers WHERE id = ?").get(Number(b.provider_id)) as { id: number; kind: string } | undefined;
+    const provider = db.prepare("SELECT id, kind FROM providers WHERE id = ?").get(Number(b.provider_id)) as { id: number; kind: ProviderKind } | undefined;
     if (!provider) return fail(reply, 400, "No such provider");
-    if (provider.kind === "claude-cli") return fail(reply, 400, "The Claude CLI cannot be tested as a model here. Use an API provider.");
+    if (isCliKind(provider.kind)) return fail(reply, 400, "A CLI provider cannot be tested as a model here. Use an API provider.");
     const { forTest, forJudge } = roles(b, true, false);
     if (!forTest && !forJudge) return fail(reply, 400, "Choose at least one role: test or judge");
     if (db.prepare("SELECT id FROM eval_models WHERE project_id = ? AND provider_id = ? AND model = ?").get(projectId, provider.id, model))
