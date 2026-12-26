@@ -51,7 +51,10 @@ export function chooseModel(db: DB, o: { kind: string; models: string[]; work: W
     const price = r.free ? 0 : findPrice(db, model)?.price_out ?? findPrice(db, base)?.price_out ?? findPrice(db, r.example)?.price_out ?? 0;
     byBase.set(base, { model: base, variants: [model], rating: r.ratings[o.work], start: r.start.includes(o.work), strength, price });
   }
-  const rows = [...byBase.values()];
+  // The Antigravity CLI also lists Claude models; its agents stay on Gemini (Claude has its own provider types).
+  const offered = [...byBase.values()];
+  const own = o.kind === "antigravity-cli" ? offered.filter((c) => /gemini/i.test(c.model)) : offered;
+  const rows = own.length ? own : offered;
   if (!rows.length) return null;
   const good = rows.filter((c) => c.rating >= 2);
   const pool = (good.length ? good : rows.filter((c) => c.rating >= 1)).sort((a, b) => a.strength - b.strength || a.price - b.price || a.model.localeCompare(b.model));

@@ -414,7 +414,7 @@ which model each build round runs on and why, the task shows it next to the deve
 model it really used. With the Claude CLI: planning runs on Opus; easy or normal code on Haiku, hard code on Sonnet; UI work
 starts on Sonnet and hard UI on Opus. With the Antigravity CLI the Gemini 4 families take the same places: Carbon is the
 strongest (planning), Neon the balanced one (UI, review, hard code), Hydrogen the everyday coder and Helium the cheapest
-(small edits). Where a model is listed in effort levels (`-low` … `-xhigh`), easy work runs on `-medium`, a task moved up
+(small edits); an Antigravity agent stays on Gemini even though agy also lists Claude models. Where a model is listed in effort levels (`-low` … `-xhigh`), easy work runs on `-medium`, a task moved up
 after failed rounds on `-xhigh`, everything else on `-high`. The Gemini ratings follow Google's own positioning and are not
 yet measured here.
 

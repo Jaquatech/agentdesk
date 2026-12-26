@@ -61,7 +61,7 @@ describe("automatic model choice", () => {
       "gemini-4-carbon-medium", "gemini-4-carbon-high", "gemini-4-carbon-low",
       "gemini-helium-high", "gemini-helium-xhigh", "gemini-helium-medium", "gemini-helium-low",
       "gemini-4-hydrogen-high", "gemini-4-hydrogen-xhigh", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-low",
-      "gemini-pro-orchestrator-neon", "gemini-pro-orchestrator"];
+      "gemini-pro-orchestrator-neon", "gemini-pro-orchestrator", "claude-sonnet-5-5-high", "claude-opus-5-5-high"];
     const g = (work: Work, difficulty?: "easy" | "normal" | "hard", step = 0) =>
       chooseModel(db, { kind: "antigravity-cli", models: AGY, work, difficulty, step })!.model;
     expect(g("planning")).toBe("gemini-4-carbon-high");
