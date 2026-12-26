@@ -33,6 +33,7 @@ Node >= 22.13 (uses the built-in `node:sqlite`). The UI is shadcn/ui on Tailwind
 | Teams: who plans, builds, reviews (`pickAgent`, `teamAgents`, architect and security slots) | `server/src/teams.ts` |
 | Agent gallery: ready-made agent templates | `server/src/gallery.ts` |
 | Model guide: which model for which work, "seen" vs "expected" ratings | `server/src/modelGuide.ts` |
+| Automatic models: agent model `auto`; `chooseModel` (work, difficulty, step = round / `ROUNDS_PER_STEP`), `providerModels` (Claude CLI aliases, else the provider's list cached an hour); `Orchestrator.autoModel` is used by `callAgent` and each build round (`tasks.work`, `difficulty`, `model`; `normalizePlan` drops unknown values) | `server/src/modelChoice.ts` |
 | Scrum: backlog, refinement, sprints, PIs, security review, release, usage per sprint | `server/src/scrum.ts` |
 | Spending limits (per day, per sprint; `projects.budget_day_usd` / `budget_sprint_usd` override per project: NULL = not set, 0 = none; the Settings daily limit stays a cap over all projects; callers of `overBudget` pass the project id; set in the project form in `ProjectsPage.tsx`, which also opens at `#/projects/<id>`; the Limits card on `UsagePage.tsx` takes its lines from `limitLines` in `pages/usage/model.ts`) | `server/src/budget.ts` |
 | Usage and prices | `server/src/usage.ts`, `pricing.ts` |

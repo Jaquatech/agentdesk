@@ -9,6 +9,8 @@ import type { Vault } from "../crypto.ts";
 import { bus, type AgentState } from "../bus.ts";
 import type { AgentRow, EngineRequest, EngineResult, TranscriptEntry } from "../engines/types.ts";
 import { resolveProvider, engineFor } from "../providers/index.ts";
+import { chooseModel, DIFFICULTIES, isAutoModel, providerModels, roleWork, ROUNDS_PER_STEP, TASK_WORK, type Difficulty } from "../modelChoice.ts";
+import type { Work } from "../modelGuide.ts";
 import {
   ensureProjectCheckout, ensureWorktree, catchUpWithBase, commitChanges, headSha, diffAgainstBase, baseRef, comparisonRef, projectHasRemote,
   git, pushAndOpenPr, pushBranch, mergeBaseInto, prComment, mergeTask, removeWorktree, syncBranch, squashInto, ensureSprintWorktree, type ProjectRow,
@@ -34,6 +36,8 @@ export type TaskRow = {
   round: number; branch: string; worktree: string; commit_sha: string; pr_url: string; verdict: string;
   summary: string; review: string; error: string; feedback: string; cost_usd: number; tokens: number; created_at: string; updated_at: string;
   item_id: number | null; sprint_id: number | null; after_ids: string;
+  /** Automatic models: the planner's kind of work and difficulty, and the model the last build ran on. */
+  work: string; difficulty: string; model: string;
 };
 
 export type TaskStatus = "proposed" | "queued" | "building" | "verifying" | "reviewing" | "approved" | "merged"
@@ -194,7 +198,7 @@ export class Orchestrator {
     if (!latest) return undefined;
     const files = this.db.prepare("SELECT * FROM attachments WHERE message_id = ? AND chat_id = ? ORDER BY id").all(latest.id, chatId) as AttachmentRow[];
     if (!files.length) return undefined;
-    const p = resolveProvider(this.db, this.vault, agent);
+    const p = resolveProvider(this.db, this.vault, agent, (await this.autoModel(agent))?.model);
     const caps = await getCapabilities(p.kind, p.baseUrl, p.model, p.apiKey);
     const attachments = loadForPrompt(files, { vision: caps.vision, model: p.model, rules: parseRules(getSettings(this.db).attachment_rules) });
     const noted = new Map(attachments.notes.map((n) => [n.id, n.text]));
@@ -227,6 +231,18 @@ export class Orchestrator {
         log.slice(-400).join("\n"), runId);
   }
 
+  /**
+   * The model an automatic agent runs for a call (undefined when the agent has a fixed model, or the guide knows none of
+   * the provider's models). Without `work` the role decides: planning for planners, review for reviewers.
+   */
+  async autoModel(agent: AgentRow, o: { work?: Work; difficulty?: Difficulty; step?: number } = {}) {
+    if (!isAutoModel(agent.model) || !agent.provider_id) return undefined;
+    const p = this.db.prepare("SELECT kind FROM providers WHERE id = ?").get(agent.provider_id) as { kind: string } | undefined;
+    if (!p) return undefined;
+    const models = await providerModels(this.db, this.vault, agent.provider_id);
+    return chooseModel(this.db, { kind: p.kind, models, work: o.work ?? roleWork(agent.role), difficulty: o.difficulty, step: o.step }) ?? undefined;
+  }
+
   /** Runs one agent call with activity events, a run record and cost bookkeeping. */
   async callAgent(o: {
     agent: AgentRow; kind: string; chatId?: number; taskId?: number; round?: number; cwd: string; prompt: string;
@@ -237,6 +253,8 @@ export class Orchestrator {
     ownCommands?: EngineRequest["ownCommands"];
     /** index: wiki titles only. job: also overview, architecture and setup. none: a cheap call with no wiki text. Claude CLI always gets the index plus Overview. */
     wiki?: "index" | "job" | "none";
+    /** The model for this call when the agent's model is automatic (a build round's choice). */
+    model?: string;
   }): Promise<EngineResult> {
     // Spending limits: refuse before anything is spent.
     const taskSprint = o.taskId ? (this.db.prepare("SELECT sprint_id FROM tasks WHERE id = ?").get(o.taskId) as { sprint_id: number | null } | undefined)?.sprint_id : undefined;
@@ -245,7 +263,7 @@ export class Orchestrator {
       ?? (o.taskId ? (this.db.prepare("SELECT project_id FROM tasks WHERE id = ?").get(o.taskId) as { project_id: number } | undefined)?.project_id : undefined);
     const stop = overBudget(this.db, o.sprintId ?? taskSprint, budgetProject);
     if (stop) return { ok: false, summary: "", turns: 0, costUsd: null, tokensIn: 0, cacheRead: 0, cacheWrite: 0, tokensOut: 0, seconds: 0, error: stop };
-    const provider = resolveProvider(this.db, this.vault, o.agent);
+    const provider = resolveProvider(this.db, this.vault, o.agent, o.model ?? (await this.autoModel(o.agent))?.model);
     const project = o.chatId
       ? this.db.prepare("SELECT p.* FROM projects p JOIN chats c ON c.project_id = p.id WHERE c.id = ?").get(o.chatId) as ProjectRow | undefined
       : o.projectId ? this.db.prepare("SELECT * FROM projects WHERE id = ?").get(o.projectId) as ProjectRow | undefined : undefined;
@@ -326,7 +344,7 @@ export class Orchestrator {
     const fail = (reason: string): Conversion => ({ status: `failed: ${reason.slice(0, 120)}`, markdown: null });
     const chat = this.db.prepare("SELECT project_id FROM chats WHERE id = ?").get(chatId) as { project_id: number } | undefined;
     if (!chat) return null;
-    const p = resolveProvider(this.db, this.vault, agent);
+    const p = resolveProvider(this.db, this.vault, agent, (await this.autoModel(agent))?.model);
     if (p.kind === "claude-cli") return fail("Claude CLI cannot read scans here, pick an agent with an API provider");
     const caps = await getCapabilities(p.kind, p.baseUrl, p.model, p.apiKey);
     if (caps.vision === false) return fail("the chosen agent's model cannot read images");
@@ -495,9 +513,10 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         // A named developer if the planner chose one, otherwise the one with the fewest open tasks.
         const named = t.worker ? this.pickAgent("worker", { teamId, name: t.worker }) : undefined;
         const worker = named && named.name.toLowerCase() === t.worker!.toLowerCase() ? named : this.leastLoadedWorker(teamId);
-        this.db.prepare(`INSERT INTO tasks (chat_id, project_id, message_id, slug, title, spec, paths, worker_id, status)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'proposed')`)
-          .run(chatId, chat.project_id, msg.id, t.slug, t.title, t.spec, JSON.stringify(t.paths ?? []), worker?.id ?? null);
+        this.db.prepare(`INSERT INTO tasks (chat_id, project_id, message_id, slug, title, spec, paths, worker_id, status, work, difficulty)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'proposed', ?, ?)`)
+          .run(chatId, chat.project_id, msg.id, t.slug, t.title, t.spec, JSON.stringify(t.paths ?? []), worker?.id ?? null,
+            t.work ?? "", t.difficulty ?? "");
       }
       // \`after\`: a slug of this plan first, otherwise an earlier task of the project that is not merged yet.
       const created = this.db.prepare("SELECT id, slug FROM tasks WHERE message_id = ?").all(msg.id) as { id: number; slug: string }[];
@@ -750,14 +769,20 @@ ${PLAN_WIKI_LINES.slice(1)}`;
       let delivered = t.round > 0 || t.commit_sha ? t.summary : "";
       for (let round = t.round; ; round++) {
         if (signal.aborted) return;
-        t = update({ status: "building", round });
-        say(round === 0 ? `${worker.name} started **${t.title}**` : `${worker.name} works on review round ${round + 1} of **${t.title}**`, worker.id);
+        const auto = await this.autoModel(worker, {
+          work: TASK_WORK.includes(t.work as Work) ? t.work as Work : "backend",
+          difficulty: DIFFICULTIES.includes(t.difficulty as Difficulty) ? t.difficulty as Difficulty : "normal",
+          step: Math.floor(round / ROUNDS_PER_STEP),
+        });
+        t = update({ status: "building", round, ...(auto ? { model: auto.model } : {}) });
+        const on = auto ? ` on ${auto.model} (${auto.reason})` : "";
+        say(round === 0 ? `${worker.name} started **${t.title}**${on}` : `${worker.name} works on review round ${round + 1} of **${t.title}**${on}`, worker.id);
 
         const prompt = buildWorkerPrompt({ title: t.title, spec: t.spec, branch, round, feedback, paths, verify, afterBuild, envForChecks: !!project.checks_env_file });
         // With an env file for checks the developer is told not to run them, so they are not pre-approved.
         const ownCommands = project.checks_env_file ? undefined : { commands: verify, shell };
         phase(`Waiting for ${worker.name} to finish the build`);
-        const built = await this.callAgent({ agent: worker, kind: "build", chatId: t.chat_id, taskId, round, cwd: wt, prompt, mode: "write", signal, wiki: "job", ownCommands });
+        const built = await this.callAgent({ agent: worker, kind: "build", chatId: t.chat_id, taskId, round, cwd: wt, prompt, mode: "write", signal, wiki: "job", ownCommands, model: auto?.model });
         if (signal.aborted) return;
         if (!built.ok) throw new Error(`${worker.name} did not finish: ${built.error ?? "unknown error"}`);
         update({ summary: built.summary });
@@ -1190,7 +1215,7 @@ function firstLine(text: string) {
   return (text || "").split(/\r?\n/).find((l) => l.trim())?.slice(0, 80) ?? "";
 }
 
-type PlanTask = { slug: string; title: string; spec: string; paths?: string[]; worker?: string; after?: string[]; key?: string };
+type PlanTask = { slug: string; title: string; spec: string; paths?: string[]; worker?: string; after?: string[]; key?: string; work?: string; difficulty?: string };
 
 /** The slug form of a planner name: lower case, dashes, at most 40 characters. */
 export const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
@@ -1221,6 +1246,9 @@ export function normalizePlan(raw: Record<string, unknown>, existing: string[]):
       paths: Array.isArray(t.paths) ? t.paths.map(String) : [], worker: t.worker ? String(t.worker) : undefined,
       // \`key\` is the slug the planner wrote (before a -2 was added), so \`after\` in the same plan finds it.
       after: Array.isArray(t.after) ? t.after.map((a: unknown) => slugify(String(a))).filter(Boolean) : [], key: base,
+      // Automatic models: anything but the listed values is dropped (the task then runs as normal code work).
+      work: TASK_WORK.includes(t.work as Work) ? String(t.work) : "",
+      difficulty: DIFFICULTIES.includes(t.difficulty as Difficulty) ? String(t.difficulty) : "",
     };
   }).filter((t) => t.spec.trim());
   const next = typeof raw.next === "string" ? raw.next.trim().slice(0, 300) : "";

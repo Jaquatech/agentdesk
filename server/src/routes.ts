@@ -8,6 +8,8 @@ import { secretHint, type Vault } from "./crypto.ts";
 import { bus, type LiveEvent } from "./bus.ts";
 import { testProvider, secretValue, DEFAULT_BASE_URL, type ProviderRow } from "./providers/index.ts";
 import { ROLE_TEMPLATES } from "./orchestrator/prompts.ts";
+import { isAutoModel } from "./modelChoice.ts";
+import type { AgentRow } from "./engines/types.ts";
 import { setAgentTeams } from "./teams.ts";
 import { galleryForUi } from "./gallery.ts";
 import { parseLimit } from "./budget.ts";
@@ -173,7 +175,7 @@ export function registerRoutes(app: FastifyInstance, db: DB, vault: Vault, orch:
     const a = planner && db.prepare("SELECT a.*, p.kind, p.base_url, p.default_model, p.secret_id FROM agents a JOIN providers p ON p.id = a.provider_id WHERE a.id = ?")
       .get(planner.id) as (Body & { id: number }) | undefined;
     if (!a) return { agent: null, model: "", vision: null, tools: null, source: "no planner" };
-    const model = a.model || a.default_model;
+    const model = (await orch.autoModel(a as unknown as AgentRow))?.model || (isAutoModel(a.model as string) ? "" : a.model) || a.default_model;
     return { agent: a.name, model, ...(await getCapabilities(a.kind, a.base_url, model, secretValue(db, vault, a.secret_id as number | null))) };
   });
   app.post("/api/providers/:id/test", async (req, reply) => {

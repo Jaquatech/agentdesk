@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Upgrading
+
+The first start updates the database (three new task columns: `work`, `difficulty`, `model`). Stop AgentDesk, back up the `data` folder, then run `npm run setup`.
+
+### Added
+
+- **Automatic** model for an agent: AgentDesk picks the model per call from the agent's provider using the model guide (`server/src/modelChoice.ts`). The planner gives each task a kind of work (`backend`, `ui`, `small`, `docs`) and a difficulty (`easy`, `normal`, `hard`); a build runs on the cheapest model rated good for easy work, the guide's starter pick for normal work and one step stronger for hard work, and moves one step up after every two failed review rounds. Planners and reviewers on Automatic use the guide's pick for planning or review. The chat event, the task (`tasks.model`, shown next to the developer) and the run record name the model used. The two new plan fields add about 360 characters (about 90 tokens) to every planner call's tool schema.
+
 ### Changed
 - README: the screenshots are now the same 12 screens as the landing page (`docs/screenshots/*.webp`), and the 11 older PNG screenshots are removed.
 

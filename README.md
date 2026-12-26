@@ -42,6 +42,7 @@ Each choice below has a reason; the file or doc with the detail is linked.
 - **Costs shown.** Each task shows its cost, the chat header shows tokens used and a rough size of the last prompt, Usage breaks cost down by day, agent, model and project (a "Kind of work" filter limits it to coding tasks, planning and chat, or Data factory runs and judging), and each sprint shows its spend. Why: you can see what a choice costs before you change it ([usage.ts](server/src/usage.ts)).
 - **A loop guard.** An agent that repeats the same failing call, or fails file edits again and again, is warned and then stopped, so it cannot quietly spend tokens on a loop ([loopGuard.ts](server/src/engines/loopGuard.ts)).
 - **A model guide with honest ratings.** A rating says "seen" only when it was observed in real runs here; otherwise it is an expectation ([modelGuide.ts](server/src/modelGuide.ts)).
+- **Automatic models start cheap.** An agent on Automatic gets the cheapest model the guide rates good for the task's work and difficulty, and a stronger one only after two failed review rounds. Why: most tasks do not need the strongest model, and a failed round shows which ones do ([modelChoice.ts](server/src/modelChoice.ts)).
 - **Demo mode.** `npm run demo` runs scripted agents with no key and no cost, in its own data folder, so you can learn the flow first ([demoSeed.ts](server/src/demoSeed.ts)).
 - **Plain, inspectable data.** One SQLite file (`data/agentdesk.db`), attachment copies as Markdown files in `data/attachments/`, and each task exports as Markdown from the Export button. Wiki pages are rows in the same database. Why: you can back up, read and move your work without the app ([db.ts](server/src/db.ts)).
 
@@ -402,6 +403,15 @@ instructions and can be changed in the box. Ratings marked *seen* come from real
 from the model's family or size. Edit `server/src/modelGuide.ts` when your own runs say otherwise. The page also shows what
 each model has cost per run in your history.
 
+**Automatic** in an agent's Model list lets AgentDesk choose the model per call, from the models that agent's provider offers
+(Claude CLI: haiku, sonnet, opus; other providers: their model list, asked once an hour). The planner marks each task with a
+kind of work (code, UI, small edit, documents) and a difficulty (easy, normal, hard). A developer then builds on the cheapest
+model the guide rates good for that work when the task is easy, on the guide's *start here* pick when it is normal, and one
+step stronger when it is hard. After two failed review rounds the task moves one step up again, never past the strongest.
+Planners and reviewers on Automatic use the guide's pick for planning or review. The chat says which model each build round
+runs on and why, the task shows it next to the developer, and Usage counts every call under the model it really used. With
+the Claude CLI: easy or normal code runs on Haiku, hard code on Sonnet; UI work starts on Sonnet and hard UI on Opus.
+
 ## Permissions
 
 Agents never get a free hand. Every rule below is enforced by the server, not by asking the model to behave.
@@ -533,6 +543,7 @@ Bugs and ideas: open an issue at https://github.com/Jaquatech/agentdesk/issues.
 | Scrum: backlog, refinement, sprints, release, usage | `server/src/scrum.ts`, `web/src/pages/ScrumPage.tsx`; sprint branches in `server/src/orchestrator/git.ts` |
 | Agent gallery (ready-made agents) | `server/src/gallery.ts` |
 | Model guide and per-job recommendations | `server/src/modelGuide.ts`, `web/src/pages/ModelGuidePage.tsx`, `web/src/components/ModelAdvice.tsx` |
+| Automatic models (choice per task, step up after failed rounds) | `server/src/modelChoice.ts` |
 | Documents (shared guides and project pages, in the database) | `server/src/documents.ts`, `web/src/pages/DocumentsPage.tsx`, `web/src/pages/ProjectWikiPage.tsx`, `web/src/components/documents/` |
 | Data factory (datasets, runs, judge, review, reports) | `server/src/dataFactory/`, `web/src/pages/dataFactory/` |
 | UI pages | `web/src/pages/` (shadcn/ui + Tailwind; theme in `web/src/styles.css`) |

@@ -607,6 +607,12 @@ const MIGRATIONS: string[] = [
   ALTER TABLE projects ADD COLUMN budget_day_usd REAL;
   ALTER TABLE projects ADD COLUMN budget_sprint_usd REAL;
   `,
+  // Automatic models: the planner's kind of work and difficulty per task, and the model the last build round ran on.
+  `
+  ALTER TABLE tasks ADD COLUMN work TEXT NOT NULL DEFAULT '';
+  ALTER TABLE tasks ADD COLUMN difficulty TEXT NOT NULL DEFAULT '';
+  ALTER TABLE tasks ADD COLUMN model TEXT NOT NULL DEFAULT '';
+  `,
 ];
 
 export function openDb(file: string): DB {

@@ -113,7 +113,7 @@ function AgentForm({ agent, providers, teams, onClose, onSaved, onDuplicate }: {
   const [teamIds, setTeamIds] = useState<number[]>(agent.team_ids ?? []);
   const provider = providers.find((p) => p.id === Number(f.provider_id));
   const models = provider && modelsFor?.providerId === provider.id ? modelsFor.models : [];
-  const caps = useCapabilities(provider ? `/api/providers/${provider.id}/capabilities?model=${encodeURIComponent(f.model || provider.default_model || "")}` : null);
+  const caps = useCapabilities(provider ? `/api/providers/${provider.id}/capabilities?model=${encodeURIComponent((f.model === "auto" ? "" : f.model) || provider.default_model || "")}` : null);
   const set = (k: keyof Agent, v: unknown) => setF((x) => ({ ...x, [k]: v }));
 
   const providerId = provider?.id;
@@ -181,9 +181,13 @@ function AgentForm({ agent, providers, teams, onClose, onSaved, onDuplicate }: {
               <Choice value={f.provider_id ? String(f.provider_id) : ""} onValueChange={(v) => set("provider_id", v ? Number(v) : null)}
                 options={[{ value: "", label: "Choose…" }, ...providers.map((p) => ({ value: String(p.id), label: `${p.name} (${p.kind})` }))]} />
             </Field>
-            <Field label="Model" hint={provider && !models.length ? "Loading the provider's models…" : undefined}>
+            <Field label="Model" hint={provider && !models.length ? "Loading the provider's models…"
+              : f.model === "auto" ? (f.role === "worker"
+                ? "Picked per task from the model guide: the cheapest good model for easy work, a stronger one for hard work, and one step up after two failed review rounds."
+                : `Picked from the model guide: the recommended model for ${f.role === "planner" ? "planning" : "review"} that this provider offers.`)
+              : undefined}>
               <ModelPicker models={models} value={f.model ?? ""} onChange={(v) => set("model", v)} allowDefault
-                defaultLabel={`Provider default${provider?.default_model ? ` (${provider.default_model})` : ""}`} />
+                defaultLabel={`Provider default${provider?.default_model ? ` (${provider.default_model})` : ""}`} autoLabel="Automatic" />
               <CapabilityBadges caps={caps} role={f.role} />
             </Field>
             <Field label="Thinking" hint={f.thinking === "off" ? "Answers right away: much faster on local models." : "Reasoning models (Qwen3, gpt-oss, DeepSeek-R1) think before each answer and can use up Max answer tokens before writing anything."}>
@@ -207,7 +211,7 @@ function AgentForm({ agent, providers, teams, onClose, onSaved, onDuplicate }: {
                 }}
               />
             </Field>
-            {provider && f.role && (
+            {provider && f.role && f.model !== "auto" && (
               <ModelAdvice kind={provider.kind} models={models} role={f.role} context={f.context ?? ""} value={f.model ?? ""} onPick={(m) => set("model", m)} />
             )}
             <Field label="Max turns"><Input type="number" value={f.max_turns ?? 80} onChange={(e) => set("max_turns", Number(e.target.value))} /></Field>

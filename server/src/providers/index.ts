@@ -37,15 +37,17 @@ export function secretValue(db: DB, vault: Vault, secretId: number | null): stri
   return row ? vault.decrypt(row.ciphertext) : undefined;
 }
 
-export function resolveProvider(db: DB, vault: Vault, agent: AgentRow): ResolvedProvider {
+/** `model` replaces the agent's model for this call (an automatic choice); an "auto" agent without one runs the provider default. */
+export function resolveProvider(db: DB, vault: Vault, agent: AgentRow, model?: string): ResolvedProvider {
   if (!agent.provider_id) throw new Error(`Agent ${agent.name} has no provider`);
   const p = db.prepare("SELECT * FROM providers WHERE id = ?").get(agent.provider_id) as ProviderRow | undefined;
   if (!p) throw new Error(`Provider of agent ${agent.name} no longer exists`);
   const apiKey = secretValue(db, vault, p.secret_id);
   if (p.kind === "anthropic" && !apiKey && !demoMode()) throw new Error(`Provider ${p.name} needs an API key (Settings → Providers)`);
+  const use = model || (agent.model.trim().toLowerCase() === "auto" ? "" : agent.model) || p.default_model;
   return {
-    id: p.id, name: p.name, kind: p.kind, model: agent.model || p.default_model, apiKey, baseUrl: p.base_url,
-    price: findPrice(db, agent.model || p.default_model),
+    id: p.id, name: p.name, kind: p.kind, model: use, apiKey, baseUrl: p.base_url,
+    price: findPrice(db, use),
     chat: makeChatProvider(p.kind, p.base_url, apiKey),
   };
 }
