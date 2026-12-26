@@ -4,6 +4,7 @@ import { GALLERY } from "./gallery.ts";
 import { DEFAULT_WORKER_TOOLS, type AgentRow } from "./engines/types.ts";
 import { AUTO_MODEL, LEVELS, type Level } from "./modelChoice.ts";
 import { bus } from "./bus.ts";
+import { GOD_WORKER_EXTRA } from "./godMode.ts";
 
 /**
  * Recommended teams for God mode. Every level has an architect (it plans, and is the Scrum architect) on an automatic
@@ -71,7 +72,7 @@ export function applyPreset(db: DB, projectId: number, level: Level, providerId:
       const g = GALLERY.find((x) => x.id === m.gallery)!;
       const id = Number(db.prepare(`INSERT INTO agents (name, role, provider_id, model, context, max_turns, timeout_min, allowed_tools, ask_approval)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`).run(m.name, m.role, providerId, AUTO_MODEL, g.context, g.max_turns, g.timeout_min,
-        JSON.stringify(g.role === "worker" ? g.allowed_tools ?? DEFAULT_WORKER_TOOLS : [])).lastInsertRowid);
+        JSON.stringify(g.role === "worker" ? [...(g.allowed_tools ?? DEFAULT_WORKER_TOOLS), ...GOD_WORKER_EXTRA] : [])).lastInsertRowid);
       created.push(id);
       return id;
     });

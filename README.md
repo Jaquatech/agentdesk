@@ -430,11 +430,16 @@ an architect who plans on the strongest model:
 | Fun / normal | architect, backend and frontend developers, pragmatic reviewer | as the guide says |
 | Serious / hard | architect, backend, frontend and test developers, strict reviewer, security reviewer | builds and reviews one step stronger |
 
-An existing agent with the template's name and role on that provider is reused as it is; new ones run on Automatic and do
-not ask before a command outside their list (it is refused instead, so nothing waits for you). In a God mode project the
-planner decides technical and detail questions itself and writes each choice down in the journal as "Assumed: …", its tasks
-start without a Run click, and a Scrum product manager's backlog items are created without the confirm step. You still
-press Merge (or Release in Scrum).
+The provider list starts on the one most of your agents use. An existing agent with the template's name and role on that
+provider is reused as it is; new ones run on Automatic and do not ask before a command outside their list (it is refused
+instead, so nothing waits for you); new developers may also run the common test runners (`node --test`, `npx jest`,
+`go test`, `cargo test`, `deno test`). In a God mode project the planner decides technical and detail questions itself and
+writes each choice down in the journal as "Assumed: …", its tasks start without a Run click, approved tasks merge by
+themselves (one at a time, so a task that waits for another starts as soon as that one is in), and a Scrum product
+manager's backlog items are created without the confirm step. Release in Scrum stays your click. When the project has no
+verify commands, the planner proposes them with its first plan; only a plain call of a known test, build or lint runner is
+saved (no `&&`, pipes, redirects or variables, at most four), and the chat says which were saved and how many were not.
+The project list marks God mode projects.
 
 ## Permissions
 

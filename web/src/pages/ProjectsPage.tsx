@@ -1,7 +1,7 @@
 import { agentLabel } from "../lib/agentLabel.ts";
 import { useCallback, useEffect, useState } from "react";
 import { FolderGit2, FolderOpen, Plus, ArrowUp, GitBranch, Sparkles } from "lucide-react";
-import { get, post, put, del, parseJson, type Agent, type Project, type Team } from "../api.ts";
+import { get, post, put, del, parseJson, type Agent, type Project, type Provider, type Team } from "../api.ts";
 import { Field, FooterGap, Modal, ToneBadge } from "../components/ui.tsx";
 import { Choice, NoFillInput } from "../components/inputs.tsx";
 import { go } from "../App.tsx";
@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { GodModeSection, type GodModeState } from "./projects/GodMode.tsx";
+import { GodModeSection, mostUsedProvider, type GodModeState } from "./projects/GodMode.tsx";
 
 const SOURCES = {
   local: "Local folder",
@@ -58,6 +58,7 @@ export function ProjectsPage({ openNew, editId, onChanged }: { openNew: boolean;
               <b>{p.name}</b> <Badge variant="secondary">{SOURCES[p.source]}</Badge>{" "}
               <ToneBadge tone="accent">{teams.find((t) => t.id === p.team_id)?.name ?? "all agents"}</ToneBadge>
               {p.process === "scrum" && <> <ToneBadge tone="good">Scrum</ToneBadge></>}
+              {p.autonomy === "god" && <> <ToneBadge tone="good">God mode{p.level ? ` · ${p.level}` : ""}</ToneBadge></>}
               <div className="truncate font-mono text-xs text-muted-foreground">{p.repo_url || p.path} · <GitBranch className="inline" /> {p.base_branch}</div>
             </div>
             <span className="ml-auto text-xs text-muted-foreground">{p.chat_count ?? 0} chats</span>
@@ -114,7 +115,7 @@ function ProjectForm({ p, teams, agents, onClose, onSaved }: { p: Partial<Projec
     try {
       if (god.autonomy === "god" && !god.level) { setError("God mode: pick what kind of project this is."); return; }
       const body = { ...f, budget_day_usd: limitValue(f.budget_day_usd), budget_sprint_usd: limitValue(f.budget_sprint_usd), autonomy: god.autonomy, level: god.level };
-      const providerId = teamByGod ? god.providerId ?? (await get<{ providers: { id: number }[] }>("/api/providers")).providers[0]?.id : undefined;
+      const providerId = teamByGod ? god.providerId ?? mostUsedProvider((await get<{ providers: Provider[] }>("/api/providers")).providers, agents) : undefined;
       if (teamByGod && !providerId) { setError("God mode: add a provider first (Providers & keys), then save again."); return; }
       const id = p.id ?? (await post<{ id: number }>("/api/projects", body)).id;
       if (p.id) await put(`/api/projects/${p.id}`, body);
@@ -138,7 +139,7 @@ function ProjectForm({ p, teams, agents, onClose, onSaved }: { p: Partial<Projec
         </Field>
         <Field label="Base branch"><NoFillInput className="font-mono" value={f.base_branch ?? "main"} onChange={(e) => set("base_branch", e.target.value)} /></Field>
       </div>
-      <GodModeSection value={god} onChange={setGod} isNew={!p.id} />
+      <GodModeSection value={god} onChange={setGod} isNew={!p.id} agents={agents} />
       {!teamByGod && <>
       <Field label="Team" hint={teams.length ? "Its planner answers this project's chats and hands tasks to its developers. A chat can switch team." : <>No teams yet: every enabled agent works here. <a href="#/teams">Make a team</a>.</>}>
         <Choice value={f.team_id ? String(f.team_id) : ""} onValueChange={(v) => set("team_id", v ? Number(v) : null)}

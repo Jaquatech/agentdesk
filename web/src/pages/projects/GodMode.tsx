@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { get, post, type Provider } from "../../api.ts";
+import { get, post, type Agent, type Provider } from "../../api.ts";
 import { Field } from "../../components/ui.tsx";
 import { Choice } from "../../components/inputs.tsx";
 import { Switch } from "@/components/ui/switch";
@@ -11,13 +11,19 @@ type Preset = { id: Level; label: string; summary: string };
 type Member = { title: string; name: string; role: string; slot: string; existing: number | null; model: string };
 export type GodModeState = { autonomy: "normal" | "god"; level: Level | ""; providerId: number | null; setupTeam: boolean };
 
+/** The provider most enabled agents run on (the first listed when none), so new agents join what is already set up. */
+export function mostUsedProvider(providers: Provider[], agents: Pick<Agent, "provider_id" | "enabled">[]): number | undefined {
+  const uses = (id: number) => agents.filter((a) => a.enabled && a.provider_id === id).length;
+  return [...providers].sort((a, b) => uses(b.id) - uses(a.id))[0]?.id;
+}
+
 const SLOT = { planner: "plans (architect)", worker: "builds", reviewer: "reviews", security: "security review" } as const;
 
 /**
  * God mode in the project form: the switch, the kind of project, and the team it sets up on save (a preview of who joins).
  * The form posts `autonomy` and `level` with the project and calls `/api/projects/:id/team-preset` after saving.
  */
-export function GodModeSection({ value, onChange, isNew }: { value: GodModeState; onChange: (v: GodModeState) => void; isNew: boolean }) {
+export function GodModeSection({ value, onChange, isNew, agents }: { value: GodModeState; onChange: (v: GodModeState) => void; isNew: boolean; agents: Agent[] }) {
   const [presets, setPresets] = useState<Preset[]>([]);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [preview, setPreview] = useState<{ key: string; members: Member[] } | null>(null);
@@ -25,7 +31,7 @@ export function GodModeSection({ value, onChange, isNew }: { value: GodModeState
     get<Preset[]>("/api/team-presets").then(setPresets).catch(() => {});
     get<{ providers: Provider[] }>("/api/providers").then((r) => setProviders(r.providers)).catch(() => {});
   }, []);
-  const providerId = value.providerId ?? providers[0]?.id ?? null;
+  const providerId = value.providerId ?? mostUsedProvider(providers, agents) ?? null;
   const key = `${value.level}:${providerId}`;
   useEffect(() => {
     if (value.autonomy !== "god" || !value.level || !providerId) return;

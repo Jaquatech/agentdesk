@@ -9,6 +9,7 @@ import type { Vault } from "../crypto.ts";
 import { bus, type AgentState } from "../bus.ts";
 import type { AgentRow, EngineRequest, EngineResult, TranscriptEntry } from "../engines/types.ts";
 import { resolveProvider, engineFor } from "../providers/index.ts";
+import { plannedVerify } from "../godMode.ts";
 import { chooseModel, DIFFICULTIES, isAutoModel, LEVELS, providerModels, roleWork, ROUNDS_PER_STEP, TASK_WORK, type Difficulty, type Level } from "../modelChoice.ts";
 import type { Work } from "../modelGuide.ts";
 import {
@@ -26,7 +27,7 @@ import { placeEnvFile, type EnvFileHandle } from "./envFile.ts";
 import { blockingTask, dropCircularAfter, isStuck, unmergedDependency, waitKey } from "./overlap.ts";
 import { setupProblem } from "../verifyHelp.ts";
 import { DEFAULT_WORKER_TOOLS } from "../engines/types.ts";
-import { PLAN_TOOL, REVIEW_TOOL, NOTES_TOOL, ROLE_TEMPLATES, WIKI_LINE, PLAN_WIKI_LINES, GOD_MODE_LINES, NEXT_STEP_LINE, withoutWikiWrites, withoutWikiField, buildWorkerPrompt, buildReviewPrompt } from "./prompts.ts";
+import { PLAN_TOOL, REVIEW_TOOL, NOTES_TOOL, ROLE_TEMPLATES, WIKI_LINE, PLAN_WIKI_LINES, GOD_MODE_LINES, GOD_VERIFY_LINE, PLAN_TOOL_GOD_VERIFY, NEXT_STEP_LINE, withoutWikiWrites, withoutWikiField, buildWorkerPrompt, buildReviewPrompt } from "./prompts.ts";
 import { applyWikiWrites, projectWikiContext, readWikiPage, searchWikiPages, syncTaskPage, type WikiWrite } from "../documents.ts";
 import { chatWindow, clipRollup, currentSummary, formatJournal, journalLines, recordRollupFailure, rollupAnchor, rollupBatch, rollupPrompt, storeSummary, windowTurns, type ChatTurn } from "../chatHistory.ts";
 
@@ -52,6 +53,8 @@ export class Orchestrator {
   private running = new Map<number, AbortController>();
   /** Bringing approved tasks up to date after a merge: one merge at a time, so each task gets all of them. */
   private refreshes: Promise<void> = Promise.resolve();
+  /** God mode merges, one at a time. */
+  private autoMerges: Promise<void> = Promise.resolve();
   private stopped = false;
   private busyAgents = new Set<number>();
   private planning = new Set<number>();
@@ -458,6 +461,8 @@ export class Orchestrator {
       const describe = (t: ProjectTask) => `- ${t.slug} [${t.status}] "${t.title}" (developer ${t.worker ?? "any"}${t.chat_id === chatId ? ", this chat" : `, chat "${t.chat}"`})` +
         (t.error && RETRYABLE.includes(t.status) ? ` — ${t.error.split("\n")[0].slice(0, 160)}` : "");
       const verify = json.parse<string[]>(project.verify, []);
+      // God mode with no checks: the planner proposes them, so developers can run them without asking.
+      const askVerify = project.autonomy === "god" && !verify.length;
       const prompt = `# Conversation
 ${history.map((m) => `## ${m.role === "user" ? "User" : "You (earlier)"}\n${m.content}${m.files && m.id !== latestUser?.id ? `\n(attached earlier: ${m.files})` : ""}`).join("\n\n")}
 
@@ -482,14 +487,23 @@ developer) instead of writing new tasks. Retryable: ${tasks.filter((t) => RETRYA
 When a task needs code from another task of this plan, or from one not merged yet, put that slug in its \`after\`: it waits until that task is merged. Leave it empty for tasks that can run side by side.
 When your reply offers the user a next step ("say the word", "shall I…"), put it in \`suggestions\` as a button; usually 0-2.
 Add to \`journal\` only what a later chat must know (a decision, a finding, why something failed); usually nothing.
-${PLAN_WIKI_LINES.slice(1)}${project.autonomy === "god" ? GOD_MODE_LINES : ""}`;
+${PLAN_WIKI_LINES.slice(1)}${project.autonomy === "god" ? GOD_MODE_LINES : ""}${askVerify ? GOD_VERIFY_LINE : ""}`;
 
-      const result = await this.callAgent({ agent: planner, kind: "plan", chatId, cwd: project.path, prompt, mode: "read", output: PLAN_TOOL, attachments });
+      const result = await this.callAgent({ agent: planner, kind: "plan", chatId, cwd: project.path, prompt, mode: "read", output: askVerify ? PLAN_TOOL_GOD_VERIFY : PLAN_TOOL, attachments });
       if (!result.ok || !result.output) {
         this.postMessage(chatId, "event", `Planner ${planner.name} failed: ${result.error ?? "no plan returned"}`, planner.id);
         return;
       }
       this.recordImageNotes(chatId, result.output.image_notes);
+      if (askVerify) {
+        const lines = plannedVerify(result.output.verify);
+        const dropped = Array.isArray(result.output.verify) ? result.output.verify.length - lines.length : 0;
+        if (lines.length) {
+          this.db.prepare("UPDATE projects SET verify = ? WHERE id = ? AND verify = '[]'").run(JSON.stringify(lines), project.id);
+          this.postMessage(chatId, "event", `Verify commands for this project, set by the planner: ${lines.map((l) => `\`${l}\``).join(", ")}. Change them in the project's settings.`);
+        }
+        if (dropped > 0) this.postMessage(chatId, "event", `${dropped} proposed verify command${dropped === 1 ? " was" : "s were"} not saved: only a plain call of a known test, build or lint runner is.`);
+      }
       const plan = normalizePlan(result.output, allSlugs); // slugs are unique per project: they name branches
       const bySlug = new Map(tasks.map((t) => [t.slug, t]));
       // Actions refer to task ids, so a button works for tasks from other chats too.
@@ -1043,7 +1057,18 @@ ${PLAN_WIKI_LINES.slice(1)}${project.autonomy === "god" ? GOD_MODE_LINES : ""}`;
     if (signal?.aborted) return;
     this.updateTask(t.id, { status: "approved", pr_url: pr || "" });
     // The message carries the task's Merge button, so the chat where the work was asked for can merge it.
-    this.postMessage(t.chat_id, "event", `**${t.title}** is ready to merge${pr ? ` · [pull request](${pr})` : ""}.`, undefined, { merge_ids: [t.id] });
+    // God mode merges approved work by itself, one merge at a time, so tasks that wait for it can start.
+    if (project.autonomy !== "god") {
+      this.postMessage(t.chat_id, "event", `**${t.title}** is ready to merge${pr ? ` · [pull request](${pr})` : ""}.`, undefined, { merge_ids: [t.id] });
+    } else {
+      this.autoMerges = this.autoMerges.then(async () => {
+        if (this.stopped || this.task(t.id)?.status !== "approved") return;
+        await this.merge(t.id);
+        this.tick();
+      }).catch((err) => {
+        if (!this.stopped) this.postMessage(t.chat_id, "event", `God mode could not merge **${t.title}**: ${(err as Error).message}`, undefined, { merge_ids: [t.id] });
+      });
+    }
   }
 
   async merge(taskId: number): Promise<string> {

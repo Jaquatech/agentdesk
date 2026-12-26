@@ -135,6 +135,22 @@ export const PLAN_TOOL: ToolDef = {
   },
 };
 
+/** God mode, project without verify commands (about 270 characters): the planner proposes them in `verify`. */
+export const GOD_VERIFY_LINE = `
+This project has no verify commands. Put the commands that prove the work (tests, then build or lint), as they would be run in the project folder, in \`verify\`: a plain call each, such as "node --test" or "npm test". They are saved for every later task.`;
+
+/** The plan tool for a God mode project without verify commands: one more field, so other planner calls do not pay for it. */
+export const PLAN_TOOL_GOD_VERIFY: ToolDef = {
+  ...PLAN_TOOL,
+  input_schema: {
+    ...PLAN_TOOL.input_schema,
+    properties: {
+      ...(PLAN_TOOL.input_schema as { properties: Record<string, unknown> }).properties,
+      verify: { type: "array", items: { type: "string" }, description: "verify commands for the project (only when it has none)" },
+    },
+  },
+};
+
 export const REVIEW_TOOL: ToolDef = {
   name: "submit_review",
   description: "your review verdict",

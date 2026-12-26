@@ -187,7 +187,9 @@ export function ChatPage({ chatId, tab = "chat", projects, onChanged }: { chatId
         title={data.chat.title}
         purpose={project?.process === "scrum"
           ? "Talk to the product manager about what to build. New requests go to the backlog; nothing is built until you start a sprint."
-          : "Talk to the planner about what to build. It answers, asks, and proposes tasks; nothing starts until you approve."}
+          : project?.autonomy === "god"
+            ? "God mode: tell the planner what you want. It decides the details, its tasks start and merge by themselves, and it asks only about goals and scope."
+            : "Talk to the planner about what to build. It answers, asks, and proposes tasks; nothing starts until you approve."}
         facts={project ? [{ value: project.name, label: "project" }] : undefined}
         actions={<div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
         {!!data.usage?.tokens && (

@@ -126,4 +126,58 @@ describe("automatic models", { timeout: process.platform === "win32" ? 15_000 : 
     await waitFor(() => (ctx.db.prepare("SELECT status FROM tasks WHERE chat_id = ? AND status != 'proposed'").get(chat.id) as any));
     expect(prompts[0]).toContain("God mode: the owner decides only goals");
   });
+
+  it("God mode: the planner sets missing verify commands, approved tasks merge by themselves and the next task starts", async () => {
+    const seen: { tool: string[]; prompt: string }[] = [];
+    engineOverride.engine = { run: async (req) => {
+      if (req.agent.role === "planner") {
+        seen.push({ tool: Object.keys((req.output?.input_schema as any)?.properties ?? {}), prompt: req.prompt });
+        return ok("plan", { reply: "x", verify: ["git diff --quiet HEAD~1 HEAD -- README.md", "npm test && rm -rf /"], tasks: [
+          { slug: "one", title: "One", spec: "Add src/one.txt", paths: ["src/"] },
+          { slug: "two", title: "Two", spec: "Add src/two.txt", paths: ["src/"], after: ["one"] },
+        ] });
+      }
+      if (req.agent.role === "worker") {
+        mkdirSync(join(req.cwd, "src"), { recursive: true });
+        writeFileSync(join(req.cwd, "src", req.prompt.includes("Add src/one.txt") ? "one.txt" : "two.txt"), "x");
+        return ok("built");
+      }
+      return ok("r", { verdict: "approve", review: "ok" });
+    } };
+    const project = await call("POST", "/api/projects", { name: "demo", source: "local", path: repo, verify: "", autonomy: "god" });
+    const chat = await call("POST", "/api/chats", { project_id: project.id });
+    ctx.orch.start();
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "go" });
+    const done = await waitFor(() => {
+      const rows = ctx.db.prepare("SELECT status FROM tasks WHERE chat_id = ?").all(chat.id) as { status: string }[];
+      return rows.length === 2 && rows.every((r) => r.status === "merged") ? rows : undefined;
+    }, 20000);
+    expect(done).toHaveLength(2);
+    expect(seen[0].tool).toContain("verify");
+    expect(seen[0].prompt).toContain("This project has no verify commands");
+    // Neither proposal is a plain runner call, so nothing is saved and the chat says so.
+    expect((ctx.db.prepare("SELECT verify FROM projects WHERE id = ?").get(project.id) as any).verify).toBe("[]");
+    const said = (ctx.db.prepare("SELECT content FROM messages WHERE chat_id = ? AND role = 'event'").all(chat.id) as { content: string }[]).map((m) => m.content);
+    expect(said.some((m) => m.includes("2 proposed verify commands were not saved"))).toBe(true);
+    expect(said.some((m) => m.includes("is ready to merge"))).toBe(false);
+  }, 25000);
+
+  it("God mode: a valid proposal becomes the project's verify commands, and later plans are not asked again", async () => {
+    const tools: string[][] = [];
+    engineOverride.engine = { run: async (req) => {
+      tools.push(Object.keys((req.output?.input_schema as any)?.properties ?? {}));
+      return ok("plan", { reply: "x", verify: ["node --test"], tasks: [] });
+    } };
+    const project = await call("POST", "/api/projects", { name: "demo", source: "local", path: repo, verify: "", autonomy: "god" });
+    const chat = await call("POST", "/api/chats", { project_id: project.id });
+    ctx.orch.start();
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "go" });
+    await waitFor(() => (ctx.db.prepare("SELECT verify FROM projects WHERE id = ? AND verify != '[]'").get(project.id) as any));
+    expect((ctx.db.prepare("SELECT verify FROM projects WHERE id = ?").get(project.id) as any).verify).toBe('["node --test"]');
+    await waitFor(() => (ctx.db.prepare("SELECT 1 FROM messages WHERE chat_id = ? AND role = 'assistant'").get(chat.id) as any));
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "more" });
+    await waitFor(() => tools.length === 2 ? true : undefined);
+    expect(tools[0]).toContain("verify");
+    expect(tools[1]).not.toContain("verify");
+  });
 });
