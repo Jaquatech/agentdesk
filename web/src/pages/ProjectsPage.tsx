@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
+import { GodModeSection, type GodModeState } from "./projects/GodMode.tsx";
 
 const SOURCES = {
   local: "Local folder",
@@ -76,6 +77,8 @@ function ProjectForm({ p, teams, agents, onClose, onSaved }: { p: Partial<Projec
   const check = f.path ? checkResult : null;
   const [error, setError] = useState("");
   const set = (k: string, v: unknown) => setF((x) => ({ ...x, [k]: v }));
+  const [god, setGod] = useState<GodModeState>({ autonomy: p.autonomy ?? "normal", level: p.level ?? "", providerId: null, setupTeam: !p.id || !p.team_id });
+  const teamByGod = god.autonomy === "god" && !!god.level && god.setupTeam;
   const [settingsWindow, setSettingsWindow] = useState("10");
   useEffect(() => { get<Record<string, string>>("/api/settings").then((s) => setSettingsWindow(s.chat_history_messages || "10")).catch(() => {}); }, []);
   const [drafting, setDrafting] = useState(false);
@@ -109,8 +112,13 @@ function ProjectForm({ p, teams, agents, onClose, onSaved }: { p: Partial<Projec
   const save = async () => {
     setError("");
     try {
-      const body = { ...f, budget_day_usd: limitValue(f.budget_day_usd), budget_sprint_usd: limitValue(f.budget_sprint_usd) };
-      if (p.id) await put(`/api/projects/${p.id}`, body); else await post("/api/projects", body);
+      if (god.autonomy === "god" && !god.level) { setError("God mode: pick what kind of project this is."); return; }
+      const body = { ...f, budget_day_usd: limitValue(f.budget_day_usd), budget_sprint_usd: limitValue(f.budget_sprint_usd), autonomy: god.autonomy, level: god.level };
+      const providerId = teamByGod ? god.providerId ?? (await get<{ providers: { id: number }[] }>("/api/providers")).providers[0]?.id : undefined;
+      if (teamByGod && !providerId) { setError("God mode: add a provider first (Providers & keys), then save again."); return; }
+      const id = p.id ?? (await post<{ id: number }>("/api/projects", body)).id;
+      if (p.id) await put(`/api/projects/${p.id}`, body);
+      if (teamByGod) await post(`/api/projects/${id}/team-preset`, { level: god.level, provider_id: providerId });
       onSaved();
     } catch (e) { setError((e as Error).message); }
   };
@@ -130,6 +138,8 @@ function ProjectForm({ p, teams, agents, onClose, onSaved }: { p: Partial<Projec
         </Field>
         <Field label="Base branch"><NoFillInput className="font-mono" value={f.base_branch ?? "main"} onChange={(e) => set("base_branch", e.target.value)} /></Field>
       </div>
+      <GodModeSection value={god} onChange={setGod} isNew={!p.id} />
+      {!teamByGod && <>
       <Field label="Team" hint={teams.length ? "Its planner answers this project's chats and hands tasks to its developers. A chat can switch team." : <>No teams yet: every enabled agent works here. <a href="#/teams">Make a team</a>.</>}>
         <Choice value={f.team_id ? String(f.team_id) : ""} onValueChange={(v) => set("team_id", v ? Number(v) : null)}
           options={[{ value: "", label: "No team: every enabled agent" }, ...teams.map((t) => ({ value: String(t.id), label: t.name }))]} />
@@ -138,8 +148,9 @@ function ProjectForm({ p, teams, agents, onClose, onSaved }: { p: Partial<Projec
         <Choice value={f.planner_id ? String(f.planner_id) : ""} onValueChange={(v) => set("planner_id", v ? Number(v) : null)}
           options={[{ value: "", label: "Automatic (team's planner)" }, ...agents.filter((a) => a.role === "planner" && a.enabled).map((a) => ({ value: String(a.id), label: agentLabel(a) }))]} />
       </Field>
+      </>}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="How work is run" hint={f.process === "scrum" ? "A backlog the team refines, sprints by priority and capacity, QA on every task, then a release." : "Chat with the planner; tasks run as soon as you approve them."}>
+        <Field label="How work is run" hint={f.process === "scrum" ? "A backlog the team refines, sprints by priority and capacity, QA on every task, then a release." : god.autonomy === "god" ? "Chat with the planner; in God mode its tasks start as soon as it writes them." : "Chat with the planner; tasks run as soon as you approve them."}>
           <Choice value={f.process ?? "free"} onValueChange={(v) => set("process", v)} options={[{ value: "free", label: "Free chat" }, { value: "scrum", label: "Scrum: backlog, sprints, release" }]} />
         </Field>
         {f.process === "scrum" && (

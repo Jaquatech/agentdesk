@@ -54,7 +54,7 @@ describe("automatic models", { timeout: process.platform === "win32" ? 15_000 : 
     rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   });
 
-  it("plans on the starter pick, builds UI on Sonnet and moves to Opus after two failed rounds", async () => {
+  it("plans on Opus, builds UI on Sonnet and moves to Opus after two failed rounds", async () => {
     const script = (req: EngineRequest): EngineResult => {
       used.push(`${req.agent.role}:${req.provider.model}`);
       if (req.agent.role === "planner") {
@@ -74,7 +74,7 @@ describe("automatic models", { timeout: process.platform === "win32" ? 15_000 : 
 
     await call("POST", `/api/messages/${task.message_id}/run`);
     const t = await waitFor(() => { const x = ctx.orch.task(task.id); return x.status === "needs_attention" ? x : undefined; });
-    expect(used).toEqual(["planner:sonnet", "worker:sonnet", "worker:sonnet", "worker:opus"]);
+    expect(used).toEqual(["planner:opus", "worker:sonnet", "worker:sonnet", "worker:opus"]);
     expect(t.model).toBe("opus");
     const runs = ctx.db.prepare("SELECT model FROM runs WHERE task_id = ? AND kind = 'build' ORDER BY id").all(task.id).map((r: any) => r.model);
     expect(runs).toEqual(["sonnet", "sonnet", "opus"]);
@@ -90,5 +90,40 @@ describe("automatic models", { timeout: process.platform === "win32" ? 15_000 : 
     await call("POST", `/api/chats/${chat.id}/messages`, { content: "go" });
     const task = await waitFor(() => ctx.db.prepare("SELECT * FROM tasks WHERE chat_id = ?").get(chat.id) as any);
     expect([task.work, task.difficulty]).toEqual(["", ""]);
+  });
+
+  it("God mode: a serious preset builds the project's team on Automatic, and a second run reuses it", async () => {
+    const prov = ctx.db.prepare("SELECT id FROM providers").get() as { id: number };
+    const project = await call("POST", "/api/projects", { name: "demo", source: "local", path: repo, verify: "", autonomy: "god", level: "serious" });
+    const preview = await call("POST", "/api/team-presets/preview", { level: "serious", provider_id: prov.id });
+    expect(preview.map((m: any) => [m.name, m.slot, m.model])).toEqual([
+      ["Arttu", "planner", "auto"], ["Bruno", "worker", "auto"], ["Frida", "worker", "auto"],
+      ["Tessa", "worker", "auto"], ["Kaarlo", "reviewer", "auto"], ["Sanna", "security", "auto"],
+    ]);
+    const made = await call("POST", `/api/projects/${project.id}/team-preset`, { level: "serious", provider_id: prov.id });
+    expect(made).toMatchObject({ created: 6, members: 6 });
+    const p = ctx.db.prepare("SELECT team_id, level, autonomy FROM projects WHERE id = ?").get(project.id) as any;
+    expect([p.level, p.autonomy]).toEqual(["serious", "god"]);
+    const team = ctx.db.prepare("SELECT * FROM teams WHERE id = ?").get(p.team_id) as any;
+    const name = (id: number) => (ctx.db.prepare("SELECT name, ask_approval FROM agents WHERE id = ?").get(id) as any);
+    expect([name(team.planner_id).name, name(team.architect_id).name, name(team.reviewer_id).name, name(team.security_id).name]).toEqual(["Arttu", "Arttu", "Kaarlo", "Sanna"]);
+    expect(name(team.planner_id).ask_approval).toBe(0);
+    const again = await call("POST", `/api/projects/${project.id}/team-preset`, { level: "proto", provider_id: prov.id });
+    expect(again).toMatchObject({ created: 1, members: 3 }); // Arttu and Bruno again; proto has the pragmatic reviewer, Pekka
+    expect((ctx.db.prepare("SELECT COUNT(*) AS n FROM team_members WHERE team_id = ?").get(p.team_id) as any).n).toBe(3);
+  });
+
+  it("God mode: the planner is told to decide details, and its tasks start without a Run click", async () => {
+    const prompts: string[] = [];
+    engineOverride.engine = { run: async (req) => {
+      if (req.agent.role === "planner") { prompts.push(req.prompt); return ok("plan", { reply: "x", tasks: [{ slug: "x", title: "X", spec: "x", paths: ["src/"] }] }); }
+      return ok("nothing");
+    } };
+    const project = await call("POST", "/api/projects", { name: "demo", source: "local", path: repo, verify: "", autonomy: "god" });
+    const chat = await call("POST", "/api/chats", { project_id: project.id });
+    ctx.orch.start();
+    await call("POST", `/api/chats/${chat.id}/messages`, { content: "go" });
+    await waitFor(() => (ctx.db.prepare("SELECT status FROM tasks WHERE chat_id = ? AND status != 'proposed'").get(chat.id) as any));
+    expect(prompts[0]).toContain("God mode: the owner decides only goals");
   });
 });

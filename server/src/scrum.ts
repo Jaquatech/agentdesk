@@ -157,7 +157,8 @@ export class Scrum {
       // The latest message's files go to the model, the same way as a plain chat. Earlier ones are only named.
       const latestUser = [...history].reverse().find((m) => m.role === "user");
       const attachments = await this.orch.promptAttachments(chatId, pm, history);
-      const confirm = getSettings(this.db).confirm_new_items !== "false";
+      // God mode: the items are created at once, without a draft to confirm.
+      const confirm = getSettings(this.db).confirm_new_items !== "false" && project.autonomy !== "god";
       const prompt = `# Conversation
 ${history.map((m) => `## ${m.role === "user" ? "Business owner" : "You (earlier)"}\n${m.content}${m.files && m.id !== latestUser?.id ? `\n(attached earlier: ${m.files})` : ""}`).join("\n\n")}
 

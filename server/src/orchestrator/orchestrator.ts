@@ -9,7 +9,7 @@ import type { Vault } from "../crypto.ts";
 import { bus, type AgentState } from "../bus.ts";
 import type { AgentRow, EngineRequest, EngineResult, TranscriptEntry } from "../engines/types.ts";
 import { resolveProvider, engineFor } from "../providers/index.ts";
-import { chooseModel, DIFFICULTIES, isAutoModel, providerModels, roleWork, ROUNDS_PER_STEP, TASK_WORK, type Difficulty } from "../modelChoice.ts";
+import { chooseModel, DIFFICULTIES, isAutoModel, LEVELS, providerModels, roleWork, ROUNDS_PER_STEP, TASK_WORK, type Difficulty, type Level } from "../modelChoice.ts";
 import type { Work } from "../modelGuide.ts";
 import {
   ensureProjectCheckout, ensureWorktree, catchUpWithBase, commitChanges, headSha, diffAgainstBase, baseRef, comparisonRef, projectHasRemote,
@@ -26,7 +26,7 @@ import { placeEnvFile, type EnvFileHandle } from "./envFile.ts";
 import { blockingTask, dropCircularAfter, isStuck, unmergedDependency, waitKey } from "./overlap.ts";
 import { setupProblem } from "../verifyHelp.ts";
 import { DEFAULT_WORKER_TOOLS } from "../engines/types.ts";
-import { PLAN_TOOL, REVIEW_TOOL, NOTES_TOOL, ROLE_TEMPLATES, WIKI_LINE, PLAN_WIKI_LINES, NEXT_STEP_LINE, withoutWikiWrites, withoutWikiField, buildWorkerPrompt, buildReviewPrompt } from "./prompts.ts";
+import { PLAN_TOOL, REVIEW_TOOL, NOTES_TOOL, ROLE_TEMPLATES, WIKI_LINE, PLAN_WIKI_LINES, GOD_MODE_LINES, NEXT_STEP_LINE, withoutWikiWrites, withoutWikiField, buildWorkerPrompt, buildReviewPrompt } from "./prompts.ts";
 import { applyWikiWrites, projectWikiContext, readWikiPage, searchWikiPages, syncTaskPage, type WikiWrite } from "../documents.ts";
 import { chatWindow, clipRollup, currentSummary, formatJournal, journalLines, recordRollupFailure, rollupAnchor, rollupBatch, rollupPrompt, storeSummary, windowTurns, type ChatTurn } from "../chatHistory.ts";
 
@@ -235,12 +235,16 @@ export class Orchestrator {
    * The model an automatic agent runs for a call (undefined when the agent has a fixed model, or the guide knows none of
    * the provider's models). Without `work` the role decides: planning for planners, review for reviewers.
    */
-  async autoModel(agent: AgentRow, o: { work?: Work; difficulty?: Difficulty; step?: number } = {}) {
+  async autoModel(agent: AgentRow, o: { work?: Work; difficulty?: Difficulty; step?: number; projectId?: number } = {}) {
     if (!isAutoModel(agent.model) || !agent.provider_id) return undefined;
     const p = this.db.prepare("SELECT kind FROM providers WHERE id = ?").get(agent.provider_id) as { kind: string } | undefined;
     if (!p) return undefined;
     const models = await providerModels(this.db, this.vault, agent.provider_id);
-    return chooseModel(this.db, { kind: p.kind, models, work: o.work ?? roleWork(agent.role), difficulty: o.difficulty, step: o.step }) ?? undefined;
+    const level = o.projectId ? (this.db.prepare("SELECT level FROM projects WHERE id = ?").get(o.projectId) as { level: string } | undefined)?.level : undefined;
+    return chooseModel(this.db, {
+      kind: p.kind, models, work: o.work ?? roleWork(agent.role), difficulty: o.difficulty, step: o.step,
+      level: LEVELS.includes(level as Level) ? level as Level : undefined,
+    }) ?? undefined;
   }
 
   /** Runs one agent call with activity events, a run record and cost bookkeeping. */
@@ -263,7 +267,7 @@ export class Orchestrator {
       ?? (o.taskId ? (this.db.prepare("SELECT project_id FROM tasks WHERE id = ?").get(o.taskId) as { project_id: number } | undefined)?.project_id : undefined);
     const stop = overBudget(this.db, o.sprintId ?? taskSprint, budgetProject);
     if (stop) return { ok: false, summary: "", turns: 0, costUsd: null, tokensIn: 0, cacheRead: 0, cacheWrite: 0, tokensOut: 0, seconds: 0, error: stop };
-    const provider = resolveProvider(this.db, this.vault, o.agent, o.model ?? (await this.autoModel(o.agent))?.model);
+    const provider = resolveProvider(this.db, this.vault, o.agent, o.model ?? (await this.autoModel(o.agent, { projectId: budgetProject }))?.model);
     const project = o.chatId
       ? this.db.prepare("SELECT p.* FROM projects p JOIN chats c ON c.project_id = p.id WHERE c.id = ?").get(o.chatId) as ProjectRow | undefined
       : o.projectId ? this.db.prepare("SELECT * FROM projects WHERE id = ?").get(o.projectId) as ProjectRow | undefined : undefined;
@@ -478,7 +482,7 @@ developer) instead of writing new tasks. Retryable: ${tasks.filter((t) => RETRYA
 When a task needs code from another task of this plan, or from one not merged yet, put that slug in its \`after\`: it waits until that task is merged. Leave it empty for tasks that can run side by side.
 When your reply offers the user a next step ("say the word", "shall I…"), put it in \`suggestions\` as a button; usually 0-2.
 Add to \`journal\` only what a later chat must know (a decision, a finding, why something failed); usually nothing.
-${PLAN_WIKI_LINES.slice(1)}`;
+${PLAN_WIKI_LINES.slice(1)}${project.autonomy === "god" ? GOD_MODE_LINES : ""}`;
 
       const result = await this.callAgent({ agent: planner, kind: "plan", chatId, cwd: project.path, prompt, mode: "read", output: PLAN_TOOL, attachments });
       if (!result.ok || !result.output) {
@@ -535,7 +539,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
         this.postMessage(chatId, "event", `The plan had tasks waiting for each other, which would never start: ${links.join("; ")}.`);
       }
       for (const t of created) this.updateTask(t.id, {});
-      if (plan.tasks.length && getSettings(this.db).auto_run_plans === "true") this.approvePlan(msg.id);
+      if (plan.tasks.length && (project.autonomy === "god" || getSettings(this.db).auto_run_plans === "true")) this.approvePlan(msg.id);
     } catch (err) {
       this.postMessage(chatId, "event", `Planning failed: ${(err as Error).message}`);
     } finally {
@@ -773,6 +777,7 @@ ${PLAN_WIKI_LINES.slice(1)}`;
           work: TASK_WORK.includes(t.work as Work) ? t.work as Work : "backend",
           difficulty: DIFFICULTIES.includes(t.difficulty as Difficulty) ? t.difficulty as Difficulty : "normal",
           step: Math.floor(round / ROUNDS_PER_STEP),
+          projectId: t.project_id,
         });
         t = update({ status: "building", round, ...(auto ? { model: auto.model } : {}) });
         const on = auto ? ` on ${auto.model} (${auto.reason})` : "";

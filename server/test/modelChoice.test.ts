@@ -40,9 +40,38 @@ describe("automatic model choice", () => {
     expect(r.reason).toMatch(/moved up after 2 failed review rounds/);
   });
 
-  it("plans and reviews on the guide's starter pick", () => {
-    expect(pick("planning")).toBe("sonnet");
+  it("plans on the strongest model and reviews on the guide's starter pick", () => {
+    expect(pick("planning")).toBe("opus");
     expect(pick("review")).toBe("sonnet");
+  });
+
+  it("a proto project works one step cheaper, a serious one one step stronger; planning stays the strongest", () => {
+    const lvl = (work: Work, difficulty: "easy" | "normal" | "hard", level: "proto" | "normal" | "serious") =>
+      chooseModel(db, { kind: "claude-cli", models: CLI, work, difficulty, level })!.model;
+    expect(lvl("backend", "hard", "proto")).toBe("haiku");
+    expect(lvl("backend", "normal", "serious")).toBe("sonnet");
+    expect(lvl("ui", "normal", "serious")).toBe("opus");
+    expect(lvl("ui", "easy", "proto")).toBe("sonnet"); // never below what the guide rates good for UI
+    expect(lvl("planning", "normal", "proto")).toBe("opus");
+    expect(chooseModel(db, { kind: "claude-cli", models: CLI, work: "review", level: "serious" })!.reason).toBe("review, serious project");
+  });
+
+  it("Antigravity: Gemini families like the Claude ones, and an effort level per task", () => {
+    const AGY = ["gemini-4-neon-high", "gemini-4-neon-xhigh", "gemini-4-neon-medium", "gemini-4-neon-low",
+      "gemini-4-carbon-medium", "gemini-4-carbon-high", "gemini-4-carbon-low",
+      "gemini-helium-high", "gemini-helium-xhigh", "gemini-helium-medium", "gemini-helium-low",
+      "gemini-4-hydrogen-high", "gemini-4-hydrogen-xhigh", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-low",
+      "gemini-pro-orchestrator-neon", "gemini-pro-orchestrator"];
+    const g = (work: Work, difficulty?: "easy" | "normal" | "hard", step = 0) =>
+      chooseModel(db, { kind: "antigravity-cli", models: AGY, work, difficulty, step })!.model;
+    expect(g("planning")).toBe("gemini-4-carbon-high");
+    expect(g("small", "easy")).toBe("gemini-helium-medium");
+    expect(g("backend", "normal")).toBe("gemini-4-hydrogen-high");
+    expect(g("backend", "hard")).toBe("gemini-4-neon-high");
+    expect(g("ui", "normal")).toBe("gemini-4-neon-high");
+    expect(g("ui", "normal", 1)).toBe("gemini-4-carbon-high"); // carbon has no -xhigh
+    expect(g("backend", "normal", 1)).toBe("gemini-4-neon-xhigh");
+    expect(g("review")).toBe("gemini-4-neon-high");
   });
 
   it("chooses only among the provider's models", () => {

@@ -8,6 +8,10 @@ export type ProjectRow = {
   base_branch: string; shell: string; setup: string; verify: string; allowed_paths: string; context: string;
   /** JSON list: run by AgentDesk after each build round, before the commit; what they change is committed too. */
   after_build?: string;
+  /** "god": tasks start as soon as they are planned and the planner asks only about goals and scope. */
+  autonomy?: string;
+  /** "proto" | "normal" | "serious": moves automatic models one step cheaper or stronger. Empty = normal. */
+  level?: string;
   /** File in the project folder copied into the worktree only while the verify commands run (e.g. .env.test). */
   checks_env_file?: string;
   checks_env_target?: string;

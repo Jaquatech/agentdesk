@@ -408,9 +408,33 @@ each model has cost per run in your history.
 kind of work (code, UI, small edit, documents) and a difficulty (easy, normal, hard). A developer then builds on the cheapest
 model the guide rates good for that work when the task is easy, on the guide's *start here* pick when it is normal, and one
 step stronger when it is hard. After two failed review rounds the task moves one step up again, never past the strongest.
-Planners and reviewers on Automatic use the guide's pick for planning or review. The chat says which model each build round
-runs on and why, the task shows it next to the developer, and Usage counts every call under the model it really used. With
-the Claude CLI: easy or normal code runs on Haiku, hard code on Sonnet; UI work starts on Sonnet and hard UI on Opus.
+Planning (the architect) on Automatic always uses the provider's strongest model; reviewers use the guide's pick for review.
+A project's level (see God mode) moves builds and reviews one step cheaper (proto) or stronger (serious). The chat says
+which model each build round runs on and why, the task shows it next to the developer, and Usage counts every call under the
+model it really used. With the Claude CLI: planning runs on Opus; easy or normal code on Haiku, hard code on Sonnet; UI work
+starts on Sonnet and hard UI on Opus. With the Antigravity CLI the Gemini 4 families take the same places: Carbon is the
+strongest (planning), Neon the balanced one (UI, review, hard code), Hydrogen the everyday coder and Helium the cheapest
+(small edits). Where a model is listed in effort levels (`-low` … `-xhigh`), easy work runs on `-medium`, a task moved up
+after failed rounds on `-xhigh`, everything else on `-high`. The Gemini ratings follow Google's own positioning and are not
+yet measured here.
+
+### God mode
+
+Turn on **God mode** in a project's form when you want to answer only questions about goals and scope. It asks what kind of
+project this is and, when you save, sets up a team for it (named after the project) on the provider you pick. Every level has
+an architect who plans on the strongest model:
+
+| Level | Team | Models |
+|---|---|---|
+| Proto / easy | architect, one developer, pragmatic reviewer | builds and reviews one step cheaper |
+| Fun / normal | architect, backend and frontend developers, pragmatic reviewer | as the guide says |
+| Serious / hard | architect, backend, frontend and test developers, strict reviewer, security reviewer | builds and reviews one step stronger |
+
+An existing agent with the template's name and role on that provider is reused as it is; new ones run on Automatic and do
+not ask before a command outside their list (it is refused instead, so nothing waits for you). In a God mode project the
+planner decides technical and detail questions itself and writes each choice down in the journal as "Assumed: …", its tasks
+start without a Run click, and a Scrum product manager's backlog items are created without the confirm step. You still
+press Merge (or Release in Scrum).
 
 ## Permissions
 
@@ -544,6 +568,7 @@ Bugs and ideas: open an issue at https://github.com/Jaquatech/agentdesk/issues.
 | Agent gallery (ready-made agents) | `server/src/gallery.ts` |
 | Model guide and per-job recommendations | `server/src/modelGuide.ts`, `web/src/pages/ModelGuidePage.tsx`, `web/src/components/ModelAdvice.tsx` |
 | Automatic models (choice per task, step up after failed rounds) | `server/src/modelChoice.ts` |
+| God mode team presets | `server/src/teamPresets.ts`, `web/src/pages/projects/GodMode.tsx` |
 | Documents (shared guides and project pages, in the database) | `server/src/documents.ts`, `web/src/pages/DocumentsPage.tsx`, `web/src/pages/ProjectWikiPage.tsx`, `web/src/components/documents/` |
 | Data factory (datasets, runs, judge, review, reports) | `server/src/dataFactory/`, `web/src/pages/dataFactory/` |
 | UI pages | `web/src/pages/` (shadcn/ui + Tailwind; theme in `web/src/styles.css`) |
