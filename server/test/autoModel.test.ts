@@ -92,6 +92,22 @@ describe("automatic models", { timeout: process.platform === "win32" ? 15_000 : 
     expect([task.work, task.difficulty]).toEqual(["", ""]);
   });
 
+  it("plans a proto or normal project's follow-ups one step lower once something is merged; serious stays on the strongest", async () => {
+    const planner = ctx.db.prepare("SELECT * FROM agents WHERE role = 'planner'").get() as any;
+    const plan = async (id: number) => (await ctx.orch.autoModel(planner, { projectId: id }))?.model;
+    const merged = async (id: number) => {
+      const chat = await call("POST", "/api/chats", { project_id: id });
+      ctx.db.prepare("INSERT INTO tasks (project_id, chat_id, slug, title, spec, status) VALUES (?, ?, 'x', 'X', 'x', 'merged')").run(id, chat.id);
+    };
+    const proto = await call("POST", "/api/projects", { name: "p", source: "local", path: repo, verify: "", level: "proto" });
+    const serious = await call("POST", "/api/projects", { name: "s", source: "local", path: repo, verify: "", level: "serious" });
+    expect(await plan(proto.id)).toBe("opus");
+    await merged(proto.id);
+    await merged(serious.id);
+    expect(await plan(proto.id)).toBe("sonnet");
+    expect(await plan(serious.id)).toBe("opus");
+  });
+
   it("God mode: a serious preset builds the project's team on Automatic, and a second run reuses it", async () => {
     const prov = ctx.db.prepare("SELECT id FROM providers").get() as { id: number };
     const project = await call("POST", "/api/projects", { name: "demo", source: "local", path: repo, verify: "", autonomy: "god", level: "serious" });

@@ -20,7 +20,10 @@ export const ROUNDS_PER_STEP = 2;
 
 export type Choice = { model: string; reason: string };
 
-/** A project's level (God mode asks for it): proto works one step cheaper, serious one step stronger. Planning is never moved. */
+/**
+ * A project's level (God mode asks for it): proto works one step cheaper, serious one step stronger. Planning is not
+ * shifted, but a proto or normal project's follow-up plans (once something is merged) run one step below the strongest.
+ */
 export type Level = "proto" | "normal" | "serious";
 export const LEVELS: Level[] = ["proto", "normal", "serious"];
 const LEVEL_SHIFT: Record<Level, number> = { proto: -1, normal: 0, serious: 1 };
@@ -31,12 +34,12 @@ const EFFORT = /-(low|medium|high|xhigh)$/i;
 /**
  * Picks a model. Candidates are the provider's chat models the guide rates "good" or "best" for this work (the "limited"
  * ones only when nothing is good). They are ordered weakest to strongest by the sum of their ratings, then by price.
- * Planning always gets the strongest. Otherwise easy = the cheapest candidate; normal = the guide's starter pick (else the
+ * Planning gets the strongest, or one step below it for a follow-up plan (`followUp`). Otherwise easy = the cheapest candidate; normal = the guide's starter pick (else the
  * cheapest rated "best"); hard = one step above normal. The project level moves that one step down (proto) or up
  * (serious), and each `step` (failed review rounds) one more up, never past the strongest. A model listed in effort levels
  * runs on -medium for easy work, -xhigh once moved up after failed rounds, else -high.
  */
-export function chooseModel(db: DB, o: { kind: string; models: string[]; work: Work; difficulty?: Difficulty; step?: number; level?: Level }): Choice | null {
+export function chooseModel(db: DB, o: { kind: string; models: string[]; work: Work; difficulty?: Difficulty; step?: number; level?: Level; followUp?: boolean }): Choice | null {
   const all = new Set(o.models);
   type C = { model: string; variants: string[]; rating: number; start: boolean; strength: number; price: number };
   const byBase = new Map<string, C>();
@@ -64,7 +67,8 @@ export function chooseModel(db: DB, o: { kind: string; models: string[]; work: W
   const starter = pool.findIndex((c) => c.start);
   const best = pool.findIndex((c) => c.rating === 3);
   const normal = starter >= 0 ? starter : best >= 0 ? best : Math.floor((pool.length - 1) / 2);
-  let base = planning ? pool.length - 1 : difficulty === "easy" ? 0 : difficulty === "hard" ? nextStronger(pool, normal) : normal;
+  const followUp = planning && !!o.followUp;
+  let base = planning ? (followUp ? nextWeaker(pool, pool.length - 1) : pool.length - 1) : difficulty === "easy" ? 0 : difficulty === "hard" ? nextStronger(pool, normal) : normal;
   const shift = planning ? 0 : LEVEL_SHIFT[o.level ?? "normal"];
   for (let s = 0; s < Math.abs(shift); s++) base = shift > 0 ? nextStronger(pool, base) : nextWeaker(pool, base);
   let at = base;
@@ -74,7 +78,7 @@ export function chooseModel(db: DB, o: { kind: string; models: string[]; work: W
   const want = movedUp ? ["xhigh", "high", "medium"] : difficulty === "easy" && !planning ? ["medium", "low", "high"] : ["high", "medium", "xhigh"];
   const variant = pick.variants.length === 1 && !EFFORT.test(pick.variants[0]) ? pick.variants[0]
     : want.map((e) => pick.variants.find((v) => v.toLowerCase().endsWith(`-${e}`))).find(Boolean) ?? pick.variants.find((v) => !EFFORT.test(v)) ?? pick.variants[0];
-  const why = [planning ? "planning: the strongest" : o.work === "review" ? "review" : `${difficulty} ${label(o.work)}`];
+  const why = [followUp ? `follow-up planning, ${o.level ?? "normal"} project` : planning ? "planning: the strongest" : o.work === "review" ? "review" : `${difficulty} ${label(o.work)}`];
   if (shift && o.level) why.push(`${o.level} project`);
   if (movedUp) why.push(`moved up after ${o.step! * ROUNDS_PER_STEP} failed review round${o.step! * ROUNDS_PER_STEP === 1 ? "" : "s"}`);
   return { model: variant, reason: why.join(", ") };

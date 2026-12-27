@@ -236,18 +236,20 @@ export class Orchestrator {
 
   /**
    * The model an automatic agent runs for a call (undefined when the agent has a fixed model, or the guide knows none of
-   * the provider's models). Without `work` the role decides: planning for planners, review for reviewers.
+   * the provider's models). Without `work` the role decides: planning for planners, review for reviewers. A proto or
+   * normal project plans on one step below the strongest once one of its tasks is merged: the first plan sets the shape.
    */
   async autoModel(agent: AgentRow, o: { work?: Work; difficulty?: Difficulty; step?: number; projectId?: number } = {}) {
     if (!isAutoModel(agent.model) || !agent.provider_id) return undefined;
     const p = this.db.prepare("SELECT kind FROM providers WHERE id = ?").get(agent.provider_id) as { kind: string } | undefined;
     if (!p) return undefined;
     const models = await providerModels(this.db, this.vault, agent.provider_id);
-    const level = o.projectId ? (this.db.prepare("SELECT level FROM projects WHERE id = ?").get(o.projectId) as { level: string } | undefined)?.level : undefined;
-    return chooseModel(this.db, {
-      kind: p.kind, models, work: o.work ?? roleWork(agent.role), difficulty: o.difficulty, step: o.step,
-      level: LEVELS.includes(level as Level) ? level as Level : undefined,
-    }) ?? undefined;
+    const raw = o.projectId ? (this.db.prepare("SELECT level FROM projects WHERE id = ?").get(o.projectId) as { level: string } | undefined)?.level : undefined;
+    const level = LEVELS.includes(raw as Level) ? raw as Level : undefined;
+    const work = o.work ?? roleWork(agent.role);
+    const followUp = work === "planning" && (level === "proto" || level === "normal")
+      && !!this.db.prepare("SELECT 1 FROM tasks WHERE project_id = ? AND status = 'merged' LIMIT 1").get(o.projectId);
+    return chooseModel(this.db, { kind: p.kind, models, work, difficulty: o.difficulty, step: o.step, level, followUp }) ?? undefined;
   }
 
   /** Runs one agent call with activity events, a run record and cost bookkeeping. */

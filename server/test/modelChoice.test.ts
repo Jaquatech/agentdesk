@@ -56,6 +56,12 @@ describe("automatic model choice", () => {
     expect(chooseModel(db, { kind: "claude-cli", models: CLI, work: "review", level: "serious" })!.reason).toBe("review, serious project");
   });
 
+  it("a follow-up plan runs one step below the strongest", () => {
+    const r = chooseModel(db, { kind: "claude-cli", models: CLI, work: "planning", level: "proto", followUp: true })!;
+    expect(r).toEqual({ model: "sonnet", reason: "follow-up planning, proto project" });
+    expect(chooseModel(db, { kind: "claude-cli", models: CLI, work: "backend", difficulty: "hard", followUp: true })!.model).toBe("sonnet"); // only planning
+  });
+
   it("Antigravity: Gemini families like the Claude ones, and an effort level per task", () => {
     const AGY = ["gemini-4-neon-high", "gemini-4-neon-xhigh", "gemini-4-neon-medium", "gemini-4-neon-low",
       "gemini-4-carbon-medium", "gemini-4-carbon-high", "gemini-4-carbon-low",
@@ -65,6 +71,7 @@ describe("automatic model choice", () => {
     const g = (work: Work, difficulty?: "easy" | "normal" | "hard", step = 0) =>
       chooseModel(db, { kind: "antigravity-cli", models: AGY, work, difficulty, step })!.model;
     expect(g("planning")).toBe("gemini-4-carbon-high");
+    expect(chooseModel(db, { kind: "antigravity-cli", models: AGY, work: "planning", followUp: true })!.model).toBe("gemini-4-neon-high");
     expect(g("small", "easy")).toBe("gemini-helium-medium");
     expect(g("backend", "normal")).toBe("gemini-4-hydrogen-high");
     expect(g("backend", "hard")).toBe("gemini-4-neon-high");

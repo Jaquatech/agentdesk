@@ -408,7 +408,8 @@ each model has cost per run in your history.
 kind of work (code, UI, small edit, documents) and a difficulty (easy, normal, hard). A developer then builds on the cheapest
 model the guide rates good for that work when the task is easy, on the guide's *start here* pick when it is normal, and one
 step stronger when it is hard. After two failed review rounds the task moves one step up again, never past the strongest.
-Planning (the architect) on Automatic always uses the provider's strongest model; reviewers use the guide's pick for review.
+Planning (the architect) on Automatic uses the provider's strongest model; in a proto or normal project, once a task is merged,
+follow-up plans run one step lower (Sonnet, Neon): the first plan sets the shape, later ones add to it. Reviewers use the guide's pick for review.
 A project's level (see God mode) moves builds and reviews one step cheaper (proto) or stronger (serious). The chat says
 which model each build round runs on and why, the task shows it next to the developer, and Usage counts every call under the
 model it really used. With the Claude CLI: planning runs on Opus; easy or normal code on Haiku, hard code on Sonnet; UI work
@@ -422,7 +423,7 @@ yet measured here.
 
 Turn on **God mode** in a project's form when you want to answer only questions about goals and scope. It asks what kind of
 project this is and, when you save, sets up a team for it (named after the project) on the provider you pick. Every level has
-an architect who plans on the strongest model:
+an architect who plans on the strongest model (follow-up plans one step lower, except in serious projects):
 
 | Level | Team | Models |
 |---|---|---|
