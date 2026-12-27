@@ -72,7 +72,8 @@ export function ModelPicker({ id, models, value, onChange, allowDefault, default
 }) {
   const known = !value || models.includes(value) || (!!autoLabel && value === "auto");
   const [custom, setCustom] = useState(!known && models.length > 0);
-  if (!models.length || custom) {
+  // Automatic needs no list: keep showing its label while a slow provider (agy) lists its models.
+  if ((!models.length && !(autoLabel && value === "auto")) || custom) {
     return (
       <div className="flex items-center gap-2">
         <NoFillInput id={id} className="font-mono" value={value} onChange={(e) => onChange(e.target.value)} placeholder={allowDefault ? defaultLabel : "model id"} />

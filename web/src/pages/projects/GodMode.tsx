@@ -48,7 +48,7 @@ export function GodModeSection({ value, onChange, isNew, agents }: { value: GodM
   return (
     <div className="flex flex-col gap-3 rounded-lg border p-3">
       <Field label="God mode" hint={god
-        ? "You answer only questions about goals and scope. The planner decides the rest, notes its assumptions in the journal, and tasks start without a Run click. You still press Merge."
+        ? "You answer only questions about goals and scope. The planner decides the rest, notes its assumptions in the journal, and tasks start without a Run click and merge by themselves once approved."
         : "Off: you approve each plan and answer the planner's detail questions."}>
         <Switch checked={god} onCheckedChange={(on) => set({ autonomy: on ? "god" : "normal", setupTeam: on && (isNew || value.setupTeam) })} />
       </Field>
@@ -67,7 +67,7 @@ export function GodModeSection({ value, onChange, isNew, agents }: { value: GodM
               </label>
               {value.setupTeam && (
                 <>
-                  <Field label="Provider for new agents" hint="Every new agent runs on Automatic: the architect plans on this provider's strongest model, the others pick per task.">
+                  <Field label="Provider for new agents" hint="Every new agent runs on Automatic: the architect plans on this provider's strongest model (follow-up plans one step lower, except in serious projects), the others pick per task.">
                     <Choice value={providerId ? String(providerId) : ""} onValueChange={(v) => set({ providerId: Number(v) })}
                       options={providers.map((p) => ({ value: String(p.id), label: p.name }))} />
                   </Field>

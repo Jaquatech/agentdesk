@@ -184,7 +184,8 @@ function AgentForm({ agent, providers, teams, onClose, onSaved, onDuplicate }: {
             <Field label="Model" hint={provider && !models.length ? "Loading the provider's models…"
               : f.model === "auto" ? (f.role === "worker"
                 ? "Picked per task from the model guide: the cheapest good model for easy work, a stronger one for hard work, and one step up after two failed review rounds."
-                : `Picked from the model guide: the recommended model for ${f.role === "planner" ? "planning" : "review"} that this provider offers.`)
+                : f.role === "planner" ? "Picked from the model guide: this provider's strongest model; in a proto or normal God mode project, follow-up plans run one step lower."
+                  : "Picked from the model guide: the recommended model for review that this provider offers.")
               : undefined}>
               <ModelPicker models={models} value={f.model ?? ""} onChange={(v) => set("model", v)} allowDefault
                 defaultLabel={`Provider default${provider?.default_model ? ` (${provider.default_model})` : ""}`} autoLabel="Automatic" />
