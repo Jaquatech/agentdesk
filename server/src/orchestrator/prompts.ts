@@ -33,6 +33,10 @@ export const WIKI_LINE = "You may update this project's wiki pages: overview, ar
 export const WIKI_CALL = " Call write_wiki, or include the pages in `wiki`.";
 export const WIKI_PUT = " Put page updates in `wiki`.";
 export const WORKER_WIKI_BULLET = "\n- The wiki in your instructions is an index. Overview, Architecture and Setup are written out for you, except on the Claude CLI, which includes Overview only. Use read_wiki or search_wiki when they are available. Use write_wiki for overview, architecture, roadmap (Road map), setup, decisions and releases when your work changes them. Update Overview, Architecture, Road map and Setup when they are no longer true. A title is optional for those four; decisions and releases are one page per title. Do not write this project's name, its data, or a customer name into a General page.";
+/** Added to the planner's prompt in a God mode project (383 characters, about 100 tokens). */
+export const GOD_MODE_LINES = `
+God mode: the owner decides only goals, scope and the look and feel. Decide every technical and detail question yourself with the most reasonable choice and do not ask about it. Ask at most one question, only when the goal or scope is unclear, and plan what you can meanwhile. Put each choice the owner did not make in \`journal\` as "Assumed: …". Tasks start as soon as you plan them.`;
+
 export const PLAN_WIKI_LINES = `\n${WIKI_LINE} The wiki in your instructions is an index. Use read_wiki or search_wiki when you need a page that is not written out. Put the pages in \`wiki\`: overview, architecture, roadmap and setup replace that one page (a title is optional). decisions and releases are one page per title.
 Do not put this project's name, its data, or a customer name into General pages. You cannot edit those from here.`;
 
@@ -102,6 +106,8 @@ export const PLAN_TOOL: ToolDef = {
             spec: { type: "string", description: "Markdown: Goal, Behaviour, Tests, Out of scope" },
             paths: { type: "array", items: { type: "string" }, description: "folders/files the task may change; folders end with /" },
             worker: { type: "string", description: "name of the developer agent to use (optional)" },
+            work: { type: "string", enum: ["backend", "ui", "small", "docs"], description: "kind of work: code and logic, UI and front end, a small exact edit, or documents" },
+            difficulty: { type: "string", enum: ["easy", "normal", "hard"], description: "how hard for a developer model: easy = clear and local, hard = tricky logic or many files" },
             after: { type: "array", items: { type: "string" }, description: "slugs of tasks (in this plan or not merged yet) whose code this task needs; it starts after they are merged" },
           },
         },
@@ -125,6 +131,22 @@ export const PLAN_TOOL: ToolDef = {
       },
       wiki: WIKI_FIELD,
       image_notes: IMAGE_NOTES_FIELD,
+    },
+  },
+};
+
+/** God mode, project without verify commands (about 270 characters): the planner proposes them in `verify`. */
+export const GOD_VERIFY_LINE = `
+This project has no verify commands. Put the commands that prove the work (tests, then build or lint), as they would be run in the project folder, in \`verify\`: a plain call each, such as "node --test" or "npm test". They are saved for every later task.`;
+
+/** The plan tool for a God mode project without verify commands: one more field, so other planner calls do not pay for it. */
+export const PLAN_TOOL_GOD_VERIFY: ToolDef = {
+  ...PLAN_TOOL,
+  input_schema: {
+    ...PLAN_TOOL.input_schema,
+    properties: {
+      ...(PLAN_TOOL.input_schema as { properties: Record<string, unknown> }).properties,
+      verify: { type: "array", items: { type: "string" }, description: "verify commands for the project (only when it has none)" },
     },
   },
 };

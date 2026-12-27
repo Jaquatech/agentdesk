@@ -14,6 +14,7 @@ import { registerUsage } from "./usage.ts";
 import { registerAttachments } from "./attachments.ts";
 import { registerTeams } from "./teams.ts";
 import { registerModelGuide } from "./modelGuide.ts";
+import { registerTeamPresets } from "./teamPresets.ts";
 import { Scrum, registerScrum } from "./scrum.ts";
 import { registerBudget } from "./budget.ts";
 import { SECURITY_HEADERS } from "./securityHeaders.ts";
@@ -64,6 +65,7 @@ export async function buildApp(opts: AppOptions) {
   registerAttachments(app, db, opts.dataDir, (chatId, name, bytes) => orch.readScan(chatId, name, bytes));
   registerTeams(app, db);
   registerModelGuide(app, db);
+  registerTeamPresets(app, db);
   registerScrum(app, db, orch.scrum);
   registerBudget(app, db);
 

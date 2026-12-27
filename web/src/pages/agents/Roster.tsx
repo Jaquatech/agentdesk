@@ -54,7 +54,7 @@ function RosterCard({ agent, teams, data, onOpen }: { agent: Agent; teams: Team[
         </div>
       </div>
       <div className="text-xs text-muted-foreground">
-        <span className="font-mono">{agent.model || "provider default"}</span> · {agent.provider_name ?? "no provider"}{teamNames.length ? ` · ${teamNames.join(", ")}` : ""}
+        <span className="font-mono">{agent.model === "auto" ? "automatic model" : agent.model || "provider default"}</span> · {agent.provider_name ?? "no provider"}{teamNames.length ? ` · ${teamNames.join(", ")}` : ""}
       </div>
       <div className="min-h-4 truncate text-sm">{stateText(activity, data.tasks)}</div>
       <dl className="grid grid-cols-3 gap-2 border-t pt-3">

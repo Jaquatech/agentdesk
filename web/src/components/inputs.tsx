@@ -65,12 +65,15 @@ export function Choice({ id, value, onValueChange, options, placeholder, disable
  * Model choice: a dropdown of the provider's models once they are known, with "Other…" for a model the
  * list does not show. Empty value = the provider's default (when allowDefault).
  */
-export function ModelPicker({ id, models, value, onChange, allowDefault, defaultLabel }: {
+export function ModelPicker({ id, models, value, onChange, allowDefault, defaultLabel, autoLabel }: {
   id?: string; models: string[]; value: string; onChange: (v: string) => void; allowDefault?: boolean; defaultLabel?: string;
+  /** Offers "auto" (a model chosen per call) with this label. */
+  autoLabel?: string;
 }) {
-  const known = !value || models.includes(value);
+  const known = !value || models.includes(value) || (!!autoLabel && value === "auto");
   const [custom, setCustom] = useState(!known && models.length > 0);
-  if (!models.length || custom) {
+  // Automatic needs no list: keep showing its label while a slow provider (agy) lists its models.
+  if ((!models.length && !(autoLabel && value === "auto")) || custom) {
     return (
       <div className="flex items-center gap-2">
         <NoFillInput id={id} className="font-mono" value={value} onChange={(e) => onChange(e.target.value)} placeholder={allowDefault ? defaultLabel : "model id"} />
@@ -80,6 +83,7 @@ export function ModelPicker({ id, models, value, onChange, allowDefault, default
   }
   const options = [
     ...(allowDefault ? [{ value: "", label: defaultLabel ?? "Provider default" }] : !value ? [{ value: "", label: "Choose…" }] : []),
+    ...(autoLabel ? [{ value: "auto", label: autoLabel }] : []),
     ...sortModels(models).map((m) => ({ value: m, label: m })),
     { value: "__other", label: "Other…" },
   ];

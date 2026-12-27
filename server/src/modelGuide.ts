@@ -65,6 +65,38 @@ const RULES: Rule[] = [
     note: "About twice Sonnet's price per token at list prices (see Usage). Keep it for the hardest planning or a task Sonnet could not finish; you do not need it to start.",
     test: claude("opus"),
   },
+  // Gemini 4 through the Antigravity CLI (or an OpenAI-compatible Gemini endpoint). Each comes in effort levels (-low, -medium,
+  // -high, -xhigh); automatic models pick the level from the task. Ratings follow Google's positioning, not runs here.
+  {
+    id: "gemini-orchestrator", group: "Gemini", label: "Gemini Orchestrator", example: "gemini-pro-orchestrator", tier: "Runs its own subagents",
+    ratings: fit(0, 0, 0, 0, 0, 0), seen: [], start: [], chat: false,
+    note: "Plans and runs its own subagents. AgentDesk already splits the work, so pick one of the other Gemini models.",
+    test: (m) => /gemini.*orchestrator/i.test(m),
+  },
+  {
+    id: "gemini-carbon", group: "Gemini", label: "Gemini Carbon", example: "gemini-4-carbon-high", tier: "Strongest",
+    ratings: fit(3, 3, 3, 3, 3, 3), seen: [], start: [],
+    note: "Google's strongest Gemini 4 model and the most expensive. Keep it for planning and for a task Neon could not finish.",
+    test: (m) => /gemini.*carbon/i.test(m),
+  },
+  {
+    id: "gemini-neon", group: "Gemini", label: "Gemini Neon", example: "gemini-4-neon-high", tier: "Balanced",
+    ratings: fit(2, 3, 3, 3, 3, 3), seen: [], start: ["ui", "review"],
+    note: "Strong at complex code and visual work, below Carbon in price. The step up for UI work and hard tasks.",
+    test: (m) => /gemini.*neon/i.test(m),
+  },
+  {
+    id: "gemini-hydrogen", group: "Gemini", label: "Gemini Hydrogen", example: "gemini-4-hydrogen-high", tier: "Fast and cheap",
+    ratings: fit(2, 3, 2, 3, 3, 2), seen: [], start: ["backend", "small", "docs"],
+    note: "The everyday Gemini 4 coder: good on code and small edits at about half Neon's price.",
+    test: (m) => /gemini.*hydrogen/i.test(m),
+  },
+  {
+    id: "gemini-helium", group: "Gemini", label: "Gemini Helium", example: "gemini-helium-high", tier: "Cheapest, high volume",
+    ratings: fit(1, 2, 1, 3, 2, 1), seen: [], start: ["small"],
+    note: "Made for many small parallel jobs. Fine for small, exact edits; too light to plan or review.",
+    test: (m) => /gemini.*helium/i.test(m),
+  },
   {
     id: "embedding", group: "Local and open models", label: "Embedding model", example: "bge-m3", tier: "Not a chat model",
     ratings: fit(0, 0, 0, 0, 0, 0), seen: [], start: [], chat: false, note: "Turns text into numbers for search. It cannot work as an agent.",

@@ -8,6 +8,8 @@ import { secretHint, type Vault } from "./crypto.ts";
 import { bus, type LiveEvent } from "./bus.ts";
 import { testProvider, secretValue, DEFAULT_BASE_URL, type ProviderRow } from "./providers/index.ts";
 import { ROLE_TEMPLATES } from "./orchestrator/prompts.ts";
+import { isAutoModel, LEVELS } from "./modelChoice.ts";
+import type { AgentRow } from "./engines/types.ts";
 import { setAgentTeams } from "./teams.ts";
 import { galleryForUi } from "./gallery.ts";
 import { parseLimit } from "./budget.ts";
@@ -173,7 +175,7 @@ export function registerRoutes(app: FastifyInstance, db: DB, vault: Vault, orch:
     const a = planner && db.prepare("SELECT a.*, p.kind, p.base_url, p.default_model, p.secret_id FROM agents a JOIN providers p ON p.id = a.provider_id WHERE a.id = ?")
       .get(planner.id) as (Body & { id: number }) | undefined;
     if (!a) return { agent: null, model: "", vision: null, tools: null, source: "no planner" };
-    const model = a.model || a.default_model;
+    const model = (await orch.autoModel(a as unknown as AgentRow))?.model || (isAutoModel(a.model as string) ? "" : a.model) || a.default_model;
     return { agent: a.name, model, ...(await getCapabilities(a.kind, a.base_url, model, secretValue(db, vault, a.secret_id as number | null))) };
   });
   app.post("/api/providers/:id/test", async (req, reply) => {
@@ -261,6 +263,9 @@ export function registerRoutes(app: FastifyInstance, db: DB, vault: Vault, orch:
     if (b.points_per_dev !== undefined) db.prepare("UPDATE projects SET points_per_dev = ? WHERE id = ?").run(Math.max(1, Math.min(60, Math.round(Number(b.points_per_dev)) || 8)), projectId);
     // Only 1 turns the Data factory on; any other value (including 7) is off.
     if (b.data_factory !== undefined) db.prepare("UPDATE projects SET data_factory = ? WHERE id = ?").run(b.data_factory === 1 ? 1 : 0, projectId);
+    // God mode and the project's level (automatic models). Anything else is ignored.
+    if (b.autonomy === "normal" || b.autonomy === "god") db.prepare("UPDATE projects SET autonomy = ? WHERE id = ?").run(b.autonomy, projectId);
+    if (b.level === "" || LEVELS.includes(b.level)) db.prepare("UPDATE projects SET level = ? WHERE id = ?").run(b.level, projectId);
     // Only 0 turns the project wiki off for agents; any other value (including 7) is on.
     if (b.project_wiki !== undefined) db.prepare("UPDATE projects SET project_wiki = ? WHERE id = ?").run(b.project_wiki === 0 || b.project_wiki === "0" ? 0 : 1, projectId);
     // Messages sent from a chat of this project: empty or 0 = the Settings value, else clamped to 6-40.

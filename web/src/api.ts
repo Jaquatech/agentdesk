@@ -51,6 +51,8 @@ export type Project = {
   id: number; name: string; source: "local" | "github" | "azure"; path: string; repo_url: string; base_branch: string;
   shell: string; setup: string; verify: string; after_build?: string; allowed_paths: string; context: string; chat_count?: number; team_id?: number | null; planner_id?: number | null;
   process?: "free" | "scrum"; points_per_dev?: number; project_wiki?: number; chat_history_messages?: number | string; budget_day_usd?: number | string | null; budget_sprint_usd?: number | string | null; checks_env_file?: string; checks_env_target?: string;
+  /** God mode ("god") and the project's level for automatic models. */
+  autonomy?: "normal" | "god"; level?: "" | "proto" | "normal" | "serious";
 };
 export type Chat = { id: number; project_id: number; title: string; updated_at: string; active_tasks?: number; team_id?: number | null; planner_id?: number | null };
 export type AttachmentInfo = {
@@ -85,6 +87,8 @@ export type Task = {
   commit_sha: string; pr_url: string; verdict: string; summary: string; review: string; error: string; cost_usd: number; tokens: number;
   created_at: string; updated_at: string; chat_title?: string; project_name?: string;
   sprint_id?: number | null; sprint_number?: number | null; sprint_status?: string | null;
+  /** Automatic models: the planner's kind of work and difficulty, and the model the last build ran on (empty = the agent's own). */
+  work?: string; difficulty?: string; model?: string;
   /** JSON array of task ids this one waits for (merged first). */
   after_ids?: string;
   document_id?: number | null;

@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### Upgrading
+
+The first start updates the database (three new task columns: `work`, `difficulty`, `model`; two new project columns: `autonomy`, `level`). Stop AgentDesk, back up the `data` folder, then run `npm run setup`.
+
+### Added
+
+- **Automatic** model for an agent: AgentDesk picks the model per call from the agent's provider using the model guide (`server/src/modelChoice.ts`). The planner gives each task a kind of work (`backend`, `ui`, `small`, `docs`) and a difficulty (`easy`, `normal`, `hard`); a build runs on the cheapest model rated good for easy work, the guide's starter pick for normal work and one step stronger for hard work, and moves one step up after every two failed review rounds. Planners and reviewers on Automatic use the guide's pick for planning or review. The chat event, the task (`tasks.model`, shown next to the developer) and the run record name the model used. The two new plan fields add about 360 characters (about 90 tokens) to every planner call's tool schema.
+- Planning on Automatic uses the provider's strongest model (Opus on Claude, Carbon on Antigravity). In a proto or normal project, follow-up plans (after a task is merged) run one step lower (Sonnet, Neon); serious projects and projects without a level stay on the strongest. In a real test a small follow-up plan on Carbon cost $1.26, about four times its build and review together.
+- Model guide: Gemini 4 families (Carbon strongest, Neon balanced, Hydrogen everyday coder, Helium cheapest; the Orchestrator models are marked not for single agents). Ratings are expectations. Automatic picks the effort level of a model listed as `-low` … `-xhigh`: `-medium` for easy work, `-xhigh` after moving up, else `-high`.
+- **God mode** per project (`projects.autonomy`): the planner decides details itself and notes them as assumptions (`GOD_MODE_LINES`, 383 characters, about 100 tokens, only in God mode projects), its tasks start without a Run click, and Scrum backlog items skip the confirm step. Release stays with you. The project form asks the kind of project (`projects.level`: proto, normal, serious) and can set up a recommended team on save (`server/src/teamPresets.ts`, `POST /api/projects/:id/team-preset`, preview at `POST /api/team-presets/preview`): an architect on every level, more developers and stricter review as the level rises. The level moves builds and reviews of automatic agents one model step cheaper (proto) or stronger (serious).
+- God mode merges approved tasks by itself (one at a time; the chat gets a Merge button when it cannot), so a task waiting for another starts at once. Merge was the one click left, and a plan with `after` stalled on it.
+- God mode, project without verify commands: the planner proposes them (`PLAN_TOOL_GOD_VERIFY`, `GOD_VERIFY_LINE`, about 260 characters, only in that case). `plannedVerify` (`server/src/godMode.ts`) keeps only plain calls of known test, build and lint runners, at most four. Why: in a real run the developer was refused `node --test` and the task failed, and no checks ran at all.
+- God mode developers made by a preset may also run `node --test`, `npx jest`, `go test`, `cargo test` and `deno test`.
+- Project form: the God mode provider starts on the one most agents use. Project list: a God mode badge. Chat header in a God mode project says tasks start and merge by themselves.
+
 ### Changed
 - README: the screenshots are now the same 12 screens as the landing page (`docs/screenshots/*.webp`), and the 11 older PNG screenshots are removed.
 

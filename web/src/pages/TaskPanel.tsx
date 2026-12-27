@@ -275,6 +275,7 @@ export function TaskDetail({ task, name, workers, onAction }: { task: Task; name
       )}
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span>Developer <b className="font-medium text-foreground">{name(task.worker_id)}</b></span>
+        {task.model && <span title={[task.work && `Kind of work: ${task.work}`, task.difficulty && `difficulty: ${task.difficulty}`].filter(Boolean).join(", ") || undefined}>Model <b className="font-mono font-medium text-foreground">{task.model}</b></span>}
         <span>Reviewer <b className="font-medium text-foreground">{name(task.reviewer_id)}</b></span>
         <span>Round <b className="font-medium text-foreground">{task.round + 1}</b></span>
         <span title={live ? "Includes the running build so far" : undefined}>Cost <b className="font-medium text-foreground">{money(cost)}</b></span>
